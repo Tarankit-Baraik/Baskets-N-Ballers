@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baskets &amp; Ballers</title>
+<meta name="description" content="Prices live basketball ad breaks from what is happening in the game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero" id="home">
+  <nav class="nav" aria-label="Main">
+    <a class="logo" href="#home" aria-label="Baskets and Ballers, home">B.</a>
+    <button class="menu" aria-expanded="false" aria-controls="links" aria-label="Menu"><span></span><span></span></button>
+    <div class="links" id="links">
+      <a href="#home">Home</a>
+      <a href="#cities">Cities</a>
+      <a href="#timeline">Timeline</a>
+      <a href="#price">Break price</a>
+      <a href="#players">Players</a>
+      <a href="#evidence">Evidence</a>
+    </div>
+  </nav>
+  <svg class="court" id="court" viewBox="0 0 1312 738" preserveAspectRatio="xMidYMid slice" aria-label="Six teams on a court. A longer shadow means more of the team's ad breaks aired in garbage time."></svg>
+  <div class="tip" id="court-tip" role="status" hidden></div>
+  <div class="foot">
+    <p class="key"><span id="key-low"></span><i aria-hidden="true"></i><span id="key-high"></span></p>
+    <h1>Ad pricing for live basketball</h1>
+  </div>
+</header>
+
+<main>
+  <section id="cities">
+    <h2>What each market had to sell</h2>
+    <p class="lead">2022-23 season, the five largest US cities after New York. Garbage time means one team is at least 97% likely to win.</p>
+    <div class="scroll"><table id="city-table">
+      <thead><tr><th>Team</th><th class="num">TV homes</th><th>Breaks aired in garbage time</th><th>Best matchups to sell at a premium</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+
+  <section id="timeline">
+    <h2>Replay a game</h2>
+    <div class="controls">
+      <label>City <select id="pick-city"></select></label>
+      <label>Game <select id="pick-game"></select></label>
+    </div>
+    <figure>
+      <figcaption id="wp-title">Home win probability</figcaption>
+      <div class="chart" id="wp"></div>
+      <p class="legend"><span class="sw band"></span>Garbage time</p>
+    </figure>
+    <figure>
+      <figcaption>Price set 10 minutes before each break <small>1.00 is the average break</small></figcaption>
+      <div class="chart" id="bp"></div>
+      <p class="legend"><span class="sw orange"></span>Dynamic price<span class="sw navy"></span>Modelled audience</p>
+    </figure>
+    <details><summary>Show the breaks as a table</summary><div class="scroll"><table id="break-table">
+      <thead><tr><th class="num">Minute</th><th>Break</th><th class="num">Price</th><th class="num">Audience</th></tr></thead><tbody></tbody>
+    </table></div></details>
+  </section>
+
+  <section id="price">
+    <h2>Price the next break</h2>
+    <div class="desk">
+      <form id="quote">
+        <label>Home lead now <output for="margin"></output><input type="range" id="margin" min="-40" max="40" value="4"></label>
+        <label>Home lead 10 minutes ago <output for="margin_10_ago"></output><input type="range" id="margin_10_ago" min="-40" max="40" value="-3"></label>
+        <label>Quarter <select id="period"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4" selected>4th</option><option value="5">Overtime</option></select></label>
+        <label>Minutes left in it <output for="minutes"></output><input type="range" id="minutes" min="0.5" max="12" step="0.5" value="7"></label>
+        <label>Break airs in <select id="horizon"><option value="5">5 minutes</option><option value="10" selected>10 minutes</option></select></label>
+      </form>
+      <div class="ticket" aria-live="polite">
+        <p class="cpm"><b id="q-cpm">-</b> per thousand viewers</p>
+        <dl>
+          <div><dt>Compared with an average break</dt><dd id="q-price">-</dd></div>
+          <div><dt>Home team wins</dt><dd id="q-wp">-</dd></div>
+          <div><dt>Garbage time when it airs</dt><dd id="q-risk">-</dd></div>
+        </dl>
+        <p class="note">Based on an assumed $30 average. Load your own rate card to replace it.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="players">
+    <h2>Players with more pull than their scoring explains</h2>
+    <p class="lead">Expected daily Wikipedia readers over the two weeks after each player's last game of 2022-23, compared with players who score the same.</p>
+    <div class="scroll"><table id="player-table">
+      <thead><tr><th>Player</th><th>Market</th><th class="num">Points per game</th><th class="num">Daily readers expected</th><th class="num">Against scoring peers</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+
+  <section id="evidence">
+    <h2>Does it work?</h2>
+    <p class="lead">Forecasts are tested on games the models never trained on. Revenue figures are simulations, because no ad bids are public.</p>
+    <div class="scroll"><table id="proof">
+      <thead><tr><th>Question</th><th>Result</th><th>What it had to beat</th></tr></thead><tbody></tbody>
+    </table></div>
+    <figure>
+      <figcaption>Revenue against a quarterly rate card, if real viewers respond more or less than Wikipedia readers do</figcaption>
+      <div class="chart" id="sweep"></div>
+      <p class="legend"><span class="sw orange"></span>Priced at full strength<span class="sw navy"></span>Priced at half strength</p>
+    </figure>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
