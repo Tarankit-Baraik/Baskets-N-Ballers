@@ -1,12 +1,15 @@
-"""Checks on the logic that decides prices."""
+"""Checks on the logic that decides prices, and on the promise that the browser and Python agree."""
 import gzip
 import io
+import json
+import re
+import subprocess
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from bnb import attention, data, pricing, wiki, winprob
+from bnb import attention, data, pricing, streaming, wiki, winprob
 
 
 # --- data ------------------------------------------------------------------------------------------
@@ -19,16 +22,38 @@ def test_elo_moves_points_from_loser_to_winner():
     assert out.elo_home[1] + out.elo_away[1] == pytest.approx(3000)
 
 
-def test_minute_panel_crosses_midnight_and_ends_the_game():
-    e = pd.DataFrame({"game_id": "g", "wall": [1438, 1439, 1441, 1442], "period": [4, 4, 4, 4],
-                      "secs_left": [60, 40, 10, 0], "margin": [1.0, 3.0, 3.0, 5.0]})
-    g = pd.DataFrame({"game_id": ["g"], "game_date": [pd.Timestamp("2023-01-02")], "season": [2022], "season_type": ["Regular Season"],
-                      "home": ["LAL"], "away": ["CHI"], "elo_diff": [0.0], "final_margin": [5.0]})
+def test_games_to_come_never_move_ratings():
+    g = pd.DataFrame({"home": ["A", "A", "A"], "away": ["B", "B", "B"], "season": 2026, "final_margin": [12, np.nan, np.nan]})
+    out = data.add_elo(g)
+    assert out.elo_home[1] == out.elo_home[2] > 1500
+
+
+def _plays(**over):
+    p = {"source_game_id": 1, "period.number": [1, 1, 4, 5], "clock.displayValue": ["12:00", "45.3", "0:30", "5:00"],
+         "wallclock": ["2026-01-02T00:10:05Z", None, "2026-01-02T00:09:00Z", "2026-01-02T02:40:59Z"],
+         "homeScore": [0, 1, 90, 95], "awayScore": [0, 0, 90, 95], "type.text": "x", "text": ["a", "Jo Lu makes free throw 1 of 2", "b", "c"],
+         "scoringPlay": [False, True, False, None], "scoreValue": [0, 0, 0, None], "team.id": 5}
+    return pd.DataFrame({**p, **over})
+
+
+def test_play_by_play_is_repaired():
+    e = data.tidy_events(_plays())
+    assert e.secs_left.tolist() == [2880, 2205, 30, 300]  # overtime counts its own five minutes
+    assert e.wall.is_monotonic_increasing and e.wall.iloc[1] == e.wall.iloc[0]  # missing and backward times
+    assert e.value.tolist() == [0, 1, 0, 0]  # the 2018-19 feed gives free throws no points
+    assert data.tidy_events(_plays(), quarter=600).secs_left.iloc[1] == 1845  # WNBA quarters are shorter
+
+
+def test_minute_panel_fills_silence_and_drops_incomplete_games():
+    e = pd.DataFrame({"game_id": ["g"] * 4 + ["cut"] * 2, "wall": [100, 101, 103, 104, 100, 101], "period": 4,
+                      "secs_left": [60, 40, 10, 0, 60, 40], "margin": [1.0, 3.0, 3.0, 5.0, 1.0, 2.0]})
+    g = pd.DataFrame({"game_id": ["g", "cut"], "game_date": pd.Timestamp("2026-01-02"), "season": 2025, "season_type": "Regular Season",
+                      "home": "LAL", "away": "CHI", "elo_diff": 0.0, "final_margin": [5.0, 9.0], "network": ""})
     m = data.minute_panel(e, g)
-    assert m.wall.tolist() == [1438, 1439, 1440, 1441, 1442]
+    assert m.game_id.unique().tolist() == ["g"]  # the other one stops before the official score
+    assert m.wall.tolist() == [100, 101, 102, 103, 104]
     assert m.margin.tolist() == [1, 3, 3, 3, 5]  # the silent minute keeps the last score
     assert m.live.tolist() == [True] * 4 + [False]
-    assert m.utc.iloc[2] == pd.Timestamp("2023-01-03 05:00", tz="UTC")  # midnight Eastern
 
 
 def test_dump_file_is_named_by_the_end_of_the_hour(tmp_path, monkeypatch):
@@ -125,7 +150,7 @@ def _breaks():
     n = 4000
     actual = rng.normal(0, 0.15, n)  # narrow enough that the price floor and ceiling never bind
     b = pd.DataFrame({c: 0.0 for c in pricing.FORECAST_COLS}, index=range(n))
-    return b.assign(attention=actual, actual=actual, season=np.repeat([2021, 2022], n // 2),
+    return b.assign(attention=actual, actual=actual, season=np.repeat([data.TRAIN, data.TEST], n // 2),
                     game_id=np.arange(n) // 14, period=np.arange(n) % 4 + 1)
 
 
@@ -150,7 +175,54 @@ def test_allocation_respects_every_limit():
     assert (best * value).sum() >= (fcfs * value).sum()
 
 
-# --- API, against the committed artifacts ----------------------------------------------------------
+# --- streaming -------------------------------------------------------------------------------------
+
+def _night():
+    """Two games on at once: one ends early after a late swing, the other is flat."""
+    def one(gid, p, elo=0.0):
+        n = len(p)
+        return pd.DataFrame({"game_id": gid, "wall": range(100, 100 + n), "minute": range(n), "p": p, "live": [True] * (n - 1) + [False],
+                             "margin": 0.0, "elo_diff": elo, "period": 4, "secs_left": 100})
+    m = pd.concat([one("short", [0.5] * 13 + [0.9, 1.0]), one("flat", [0.5] * 40)], ignore_index=True)
+    return m.assign(volatility=0.0, closeness=1.0, certainty=0.5)
+
+
+def test_a_game_that_ends_soon_still_counts_its_last_swing():
+    r = streaming.switch_rows(_night(), 10).set_index(["wall", "game_id"]).gain
+    assert r[110, "short"] == pytest.approx(0.5) and r[110, "flat"] == 0
+    assert 120 not in r.index.get_level_values("wall")  # only one game left, nothing to choose
+
+
+def test_live_features_count_breaks_without_looking_ahead():
+    m = pd.DataFrame({"game_id": "g", "wall": range(6), "minute": range(6), "secs_left": 2800, "period": 1, "margin": -3.0,
+                      "network": "Prime Video", "season_type": "Regular Season"})
+    b = pd.DataFrame({"game_id": "g", "wall": [2, 5], "kind": "timeout"})
+    X, at = streaming.live_features(m, b)
+    assert X.since_break.tolist() == [0, 1, 0, 1, 2, 0]
+    assert X.timeouts.tolist() == [0, 0, 1, 1, 1, 2]
+    assert at.tolist() == [False, False, True, False, False, True]
+    assert X.national.eq(1).all() and X.gap.eq(3).all()
+
+
+def test_rights_package_respects_its_caps_and_beats_greedy_noise():
+    rng = np.random.default_rng(0)
+    teams = list("ABCDEFGH")
+    g = pd.DataFrame([{"home": h, "away": a, "game_date": pd.Timestamp("2026-01-01") + pd.Timedelta(days=int(d))}
+                      for d in range(20) for h, a in [rng.choice(teams, 2, replace=False)] * 1 for _ in range(3)])
+    score = rng.random(len(g))
+    pick = streaming.choose(g, score, 12, per_team=5)
+    chosen = g[pick]
+    assert pick.sum() == 12 and chosen.game_date.value_counts().max() <= 2
+    assert pd.concat([chosen.home, chosen.away]).value_counts().max() <= 5
+    assert score[pick].mean() > score.mean()
+
+
+def test_streaming_only_games_are_told_apart():
+    only = lambda n: bool(data.STREAMERS.search(n)) and not data.LINEAR.search(n)
+    assert [only(n) for n in ("Prime Video", "Peacock/NBCSN", "NBC/Peacock", "ESPN", "")] == [True, True, False, False, False]
+
+
+# --- API and browser engine, against the committed models ------------------------------------------
 
 @pytest.fixture(scope="module")
 def client():
@@ -172,6 +244,51 @@ def test_quote_rejects_impossible_states(client):
     assert client.post("/api/quote", json={"margin": 500, "margin_10_ago": 0, "period": 9, "seconds_left": 10}).status_code == 422
 
 
-def test_pages_and_artifacts_are_served(client):
-    for path in ("/", "/app.js", "/style.css", "/artifacts/summary.json", "/artifacts/replays.json"):
-        assert client.get(path).status_code == 200
+def test_browser_engine_agrees_with_python(client):
+    from bnb.api import GameState, quote
+    rng = np.random.default_rng(5)
+    states = [{"margin": int(rng.integers(-40, 41)), "margin_10_ago": int(rng.integers(-40, 41)), "period": int(rng.integers(1, 6)),
+               "seconds_left": int(rng.integers(1, 301)), "elo_diff": round(float(rng.normal(70, 120)), 1), "horizon": int(rng.choice([5, 10])),
+               "since_break": int(rng.integers(0, 21)), "timeouts": int(rng.integers(0, 7))} for _ in range(150)]
+    js = subprocess.run(["node", str(wiki.ROOT / "tests/engine_cli.mjs")], input=json.dumps(states), capture_output=True, text=True, check=True)
+    for state, got in zip(states, json.loads(js.stdout), strict=True):
+        want = quote(GameState(**state))
+        assert got == pytest.approx(want, abs=2e-4, rel=2e-4), state
+
+
+# --- what the public site promises -----------------------------------------------------------------
+
+def test_every_page_carries_the_security_headers(client):
+    for path in ("/", "/app.js", "/artifacts/summary.json"):
+        r = client.get(path)
+        assert r.status_code == 200
+        csp = r.headers["content-security-policy"]
+        assert "default-src 'none'" in csp and "script-src 'self';" in csp and "unsafe" not in csp
+        assert re.search(r"connect-src 'self' https://generativelanguage\.googleapis\.com;", csp)
+        assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_the_page_never_stores_a_key_or_builds_html_from_text():
+    code = "".join(p.read_text(encoding="utf-8") for p in (wiki.ROOT / "web").glob("*.js"))
+    for banned in ("localStorage", "sessionStorage", "indexedDB", "document.cookie", "innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "?key="):
+        assert banned not in code, banned
+    page = (wiki.ROOT / "web/index.html").read_text(encoding="utf-8")
+    assert not re.search(r"<script(?![^>]*src=)|\son\w+=|\sstyle=|src=\"https?:", page)
+
+
+def test_no_result_file_contains_a_secret():
+    for p in (wiki.ROOT / "web").rglob("*.js*"):
+        assert not re.search(r"AIza[\w-]{30}|AQ\.[\w-]{30}|ghp_\w{30}|-----BEGIN", p.read_text(encoding="utf-8")), p
+
+
+def test_download_survives_a_dropped_connection(monkeypatch):
+    answers = [wiki.requests.ReadTimeout(), type("R", (), {"status_code": 429, "headers": {}}), type("R", (), {"status_code": 200})]
+
+    def get(*_, **__):
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    monkeypatch.setattr(wiki.requests, "get", get)
+    monkeypatch.setattr(wiki.time, "sleep", lambda _: None)
+    assert wiki._get("https://example.org").status_code == 200 and not answers

@@ -13,6 +13,8 @@ from scipy.stats import norm, poisson
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import r2_score
 
+from bnb.data import TEST, TRAIN
+
 SPOTS = 5              # 30-second spots in a 2:30 break
 FLOOR, CEILING = 0.5, 2.0
 GRID = np.linspace(0.2, 4, 381)
@@ -48,27 +50,27 @@ def break_table(m, breaks, horizon):
     seen = m[["game_id", "attention", "volatility", "closeness", "certainty"]].assign(
         clock=m.secs_left / 2880, risk=m[f"risk{horizon}"], wall=m.wall + horizon)
     b = breaks.merge(now, on=["game_id", "wall"]).merge(seen, on=["game_id", "wall"])
-    # Audience is an index: 1.0 is the average break of the 2021-22 season.
-    level = np.log(np.exp(b.actual[b.season == 2021]).mean())
+    # Audience is an index: 1.0 is the average break of the last training season.
+    level = np.log(np.exp(b.actual[b.season == TRAIN]).mean())
     return b.assign(actual=b.actual - level, attention=b.attention - level), float(level)
 
 
 def fit_forecast(b):
-    """Attention at the break from the state `horizon` minutes earlier. Trained on 2021-22, scored on 2022-23."""
-    tr, te = b.season == 2021, b.season == 2022
+    """Attention at the break from the state `horizon` minutes earlier. Trained on 2024-25, scored on 2025-26."""
+    tr, te = b.season == TRAIN, b.season == TEST
     model = LinearRegression().fit(b.loc[tr, FORECAST_COLS], b.actual[tr])
     return model, {"r2": r2_score(b.actual[te], model.predict(b.loc[te, FORECAST_COLS])),
                    "r2_no_change": r2_score(b.actual[te], b.attention[te])}
 
 
 def simulate(b, forecast, truth=1.0, belief=1.0, buyers=10, spread=0.5):
-    """Replays every 2022-23 break under each policy. All tuned prices come from 2021-22.
+    """Replays every 2025-26 break under each policy. All tuned prices come from 2024-25.
 
     truth: how strongly real viewers respond, as a multiple of the pageview estimate. belief: what we price with.
     The static price is tuned knowing the truth, which favours the baseline.
     """
     b = b.assign(audience=np.exp(truth * b.actual))
-    tr, te = b[b.season == 2021], b[b.season == 2022]
+    tr, te = b[b.season == TRAIN], b[b.season == TEST]
     unit = best_price([1.0], buyers, spread)
     card = tr.groupby(tr.period.clip(upper=4)).audience.apply(lambda a: best_price(a, buyers, spread))
     prices = {"static": np.full(len(te), best_price(tr.audience, buyers, spread)),
@@ -121,7 +123,7 @@ def guarantee_split(b, games, price=1.0, spot=0.8, make_good=1.5):
          .merge(games, on="game_id"))
     X = pd.DataFrame({"gap": d.elo_diff.abs(), "quality": d.elo_home + d.elo_away, "month": d.game_date.dt.month,
                       "playoffs": (d.season_type == "Playoffs").astype(int)})
-    tr, te = d.season == 2021, d.season == 2022
+    tr, te = d.season == TRAIN, d.season == TEST
     model = xgb.XGBRegressor(objective="reg:quantileerror", quantile_alpha=level, n_estimators=120, max_depth=3,
                              learning_rate=0.05, min_child_weight=30, random_state=0, n_jobs=8)
     model.fit(X[tr], d.delivered[tr])

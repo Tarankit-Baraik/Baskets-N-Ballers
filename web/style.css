@@ -1,3 +1,4 @@
+@font-face { font-family: Urbanist; src: url("fonts/urbanist.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
 :root {
   --court: #5fb1e4;
   --shadow: #1b5e9b;
@@ -44,6 +45,7 @@ a { color: inherit; }
 main { max-width: 68rem; margin: 0 auto; padding: 0 clamp(1.25rem, 4vw, 2rem) 6rem; }
 section { padding-top: 5.5rem; }
 h2 { margin: 0 0 .5rem; font-size: clamp(1.7rem, 3.4vw, 2.4rem); font-weight: 700; line-height: 1.12; letter-spacing: -.01em; text-wrap: balance; }
+h3 { margin: 2.75rem 0 .75rem; font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
 .lead { max-width: 62ch; margin: 0 0 1.75rem; color: var(--ink-soft); }
 .scroll { overflow-x: auto; }
 table { width: 100%; min-width: 42rem; border-collapse: collapse; }
@@ -81,6 +83,7 @@ figcaption { margin-bottom: .5rem; font-weight: 600; }
 .band { background: #bcdcf1; }
 .orange { background: var(--hoop); }
 .navy { background: var(--shadow); }
+.yellow { background: var(--jersey); border-radius: 50%; }
 summary { cursor: pointer; font-weight: 600; }
 
 /* Price desk */
@@ -93,6 +96,36 @@ summary { cursor: pointer; font-weight: 600; }
 .ticket dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid rgb(255 255 255 / .3); }
 .ticket dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .note { margin: 1rem 0 0; font-size: .95rem; }
+/* Analyst */
+button:not(.menu) { padding: .55rem 1.1rem; border: 2px solid var(--shadow); border-radius: 4px; background: var(--shadow); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:not(.menu):hover { background: var(--ink); }
+button:disabled { opacity: .6; cursor: progress; }
+button.plain, .prompts button { background: none; color: var(--shadow); }
+button.plain:hover, .prompts button:hover { background: #dff0fb; }
+.key-form { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+.key-form .grow { flex: 1 1 18rem; }
+.key-form select { display: block; margin: .4rem 0 0; }
+.key-form input, .key-form select, .key-form button { box-sizing: border-box; height: 2.8rem; }
+input[type=password], textarea { display: block; width: 100%; margin-top: .4rem; padding: .5rem .7rem; border: 2px solid var(--shadow); border-radius: 4px; background: #fff; color: inherit; font: inherit; }
+textarea { resize: vertical; }
+textarea::placeholder { color: var(--ink-soft); opacity: 1; }
+.status { margin: .75rem 0; color: var(--ink-soft); }
+.status.bad { color: #a8321a; font-weight: 600; }
+details ul { max-width: 65ch; padding-left: 1.2rem; }
+.ask-form { display: grid; justify-items: start; gap: .75rem; margin-top: 2rem; }
+.ask-form textarea { margin: 0; }
+.prompts { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.25rem 0 2rem; }
+.prompts button { padding: .35rem .8rem; border-width: 1px; font-size: .95rem; text-align: left; }
+#answer p { max-width: 68ch; white-space: pre-line; overflow-wrap: anywhere; }
+#answer h3 { margin-top: 1.5rem; }
+.cite { margin: 0 .1em; font-size: .85em; font-weight: 700; color: var(--shadow); }
+.sources { max-width: 72ch; padding-left: 1.4rem; }
+.sources li { margin-bottom: .9rem; }
+.sources a { font-weight: 700; }
+.sources li p { margin: .2rem 0 0; color: var(--ink-soft); }
+.reel { max-width: 60ch; margin: 0 0 2.75rem; padding-left: 1.4rem; }
+.reel li { padding: .3rem 0; }
+.credit { max-width: 72ch; color: var(--ink-soft); font-size: .95rem; }
 .error { padding: 1rem; border-left: 4px solid var(--hoop); background: #fff; }
 
 @media (max-width: 52rem) {
@@ -102,6 +135,12 @@ summary { cursor: pointer; font-weight: 600; }
   .links.open { display: flex; }
   .desk { grid-template-columns: 1fr; gap: 2rem; }
   .foot { flex-direction: column; align-items: start; gap: .4rem; }
+  #proof thead { display: none; }
+  #proof tr, #proof td { display: block; }
+  #proof tr { padding: .8rem 0; border-bottom: 1px solid var(--rule); }
+  #proof td { padding: .15rem 0; border: 0; }
+  #proof td:first-child { font-weight: 600; }
+  #proof td:last-child::before { content: "Had to beat: "; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

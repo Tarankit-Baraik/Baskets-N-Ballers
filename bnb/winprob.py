@@ -5,10 +5,12 @@ import xgboost as xgb
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, precision_recall_curve, roc_auc_score
 
+from bnb.data import NOW, TEST, TRAIN
+
 GARBAGE = 0.97  # one side is at least this likely to win: the result is no longer in doubt
 STICKY = 0.90   # a collapse counts as final when certainty never drops below this again
 HORIZONS = (5, 10)
-XGB = dict(n_estimators=600, learning_rate=0.05, max_depth=5, subsample=0.8, colsample_bytree=0.8,
+XGB = dict(n_estimators=400, learning_rate=0.05, max_depth=4, subsample=0.8, colsample_bytree=0.8,
            min_child_weight=50, reg_lambda=5, n_jobs=8, random_state=0, eval_metric="logloss",
            early_stopping_rounds=30)
 
@@ -33,14 +35,15 @@ def calibration(y, p, bins=10):
 
 
 def fit_wp(m):
-    """Compare on 2021-22, refit the winner on everything before 2022-23, report on 2022-23.
+    """Compare on the last training season, refit the winner on all of them, report on the held-out season.
 
     Logistic regression ships: boosting with the same inputs plus raw margin and clock is no better.
     """
     live = m[m.live]
     X, y = wp_features(live), live.home_win
     raw = X.assign(margin=live.margin, secs_left=live.secs_left, overtime=(live.period > 4).astype(int))
-    tr, va, te = (live.season <= 2020), (live.season == 2021), (live.season == 2022)
+    # 2018-19 is left out: every rating starts equal there and needs a season to settle.
+    tr, va, te = live.season.between(2019, TRAIN - 1), (live.season == TRAIN), (live.season == TEST)
 
     def logit(rows):
         return LogisticRegression(C=1e3, max_iter=1000).fit(X[rows], y[rows])
@@ -58,7 +61,10 @@ def fit_wp(m):
                  "test_brier": brier_score_loss(y[te], test[k]), "test_ece": calibration(y[te], test[k])[1]}
              for k in val}
     curve = calibration(y[te], test["logistic"])[0].reset_index(drop=True)
-    return model, {"models": table, "calibration": curve.round(4).to_dict("list"), "test_minutes": int(te.sum())}
+    now = live.season == NOW
+    p = model.predict_proba(X[now])[:, 1]
+    return model, {"models": table, "calibration": curve.round(4).to_dict("list"), "test_minutes": int(te.sum()),
+                   "now": {"games": int(live.game_id[now].nunique()), "log_loss": log_loss(y[now], p), "ece": calibration(y[now], p)[1]}}
 
 
 def add_excitement(m, wp_model):
@@ -92,6 +98,13 @@ def alarm_features(m):
     }, index=m.index)
 
 
+def alarm_rows(m, horizon):
+    """Features and label for every live minute that is not garbage time yet and has a live minute `horizon` later."""
+    later = m.groupby("game_id")[["garbage", "live"]].shift(-horizon)
+    ask = m.live & ~m.garbage & (later.live == True)  # noqa: E712 - NaN past the final whistle must be False
+    return alarm_features(m)[ask], later.garbage[ask].astype(int)
+
+
 def onset(m):
     """First minute of the final garbage stretch per game; games that stay open to the end are absent."""
     doubt = m[(m.certainty < STICKY) & m.live].groupby("game_id").minute.max()
@@ -112,17 +125,21 @@ def _gain_ci(y, a, b, games, reps=100):
     return [float(v) for v in np.percentile(d, [2.5, 97.5])]
 
 
-def train_alarm(X, y, clock, games, train, test):
-    """Fits the alarm and scores it against win probability with and without the clock. Shared by both sports.
+def fit_alarm(m, horizon):
+    """P(the game is in garbage time `horizon` minutes from now), asked only while it still is not.
 
-    X needs a `certainty` column. `clock` names the time-left column, `train` and `test` are row masks.
+    Trained on 2021-22 to 2024-25 and tested on 2025-26. The win-probability model saw the training results,
+    but with four coefficients over thousands of games it cannot memorise any of them.
     """
+    X, y = alarm_rows(m, horizon)
+    season, games = m.season[X.index], m.game_id[X.index]
+    train, test, now = season.between(2021, TRAIN), season == TEST, season == NOW
     held = pd.util.hash_array(games.to_numpy()) % 5 == 0  # whole games kept back for early stopping and the threshold
     tr, va = train & ~held, train & held
 
     def base(F):
         c = F.certainty.clip(0.5, 0.9999)
-        return np.column_stack([np.log(c / (1 - c)), F[clock] / X[clock].max()])
+        return np.column_stack([np.log(c / (1 - c)), F.secs_left / 2880])
 
     wp_only = LogisticRegression(max_iter=1000).fit(base(X[tr])[:, :1], y[tr])
     wp_clock = LogisticRegression(max_iter=1000).fit(base(X[tr]), y[tr])
@@ -137,34 +154,22 @@ def train_alarm(X, y, clock, games, train, test):
          "win prob only": wp_only.predict_proba(base(X[test])[:, :1])[:, 1],
          "win prob + clock": wp_clock.predict_proba(base(X[test]))[:, 1]}
     fired = p["model"] >= threshold
-    return gbm, fired, {
+    metrics = {
         "base_rate": float(yt.mean()), "threshold": threshold,
         "scores": {k: {"pr_auc": average_precision_score(yt, v), "roc_auc": roc_auc_score(yt, v),
                        "brier": brier_score_loss(yt, v)} for k, v in p.items()},
         "precision": float(yt[fired].mean()), "recall": float(yt[fired].sum() / yt.sum()),
         "gain_ci": _gain_ci(yt, p["model"], p["win prob + clock"], games[test].to_numpy()),
-        "importance": {k: round(float(v), 3) for k, v in zip(X.columns, gbm.feature_importances_)}}
-
-
-def fit_alarm(m, horizon):
-    """P(the game is in garbage time `horizon` minutes from now), asked only while it still is not.
-
-    Trained on 2021-22 and tested on 2022-23. The win-probability model saw 2021-22 results, but with four
-    coefficients over 3,000+ games it cannot memorise any of them.
-    """
-    later = m.groupby("game_id")[["garbage", "live"]].shift(-horizon)
-    ask = m.live & ~m.garbage & (later.live == True)  # noqa: E712 - NaN past the final whistle must be False
-    X, y = alarm_features(m)[ask], later.garbage[ask].astype(int)
-    season = m.season[ask]
-    gbm, fired, metrics = train_alarm(X, y, "secs_left", m.game_id[ask], season == 2021, season == 2022)
+        "importance": {k: round(float(v), 3) for k, v in zip(X.columns, gbm.feature_importances_)},
+        "now": {"pr_auc": average_precision_score(y[now], gbm.predict_proba(X[now])[:, 1]), "base_rate": float(y[now].mean())}}
 
     # A collapse is only worth a warning when at least 3 minutes of game clock are left to sell.
-    test = m[m.season == 2022]
-    on = onset(test)
-    state = test.set_index(["game_id", "minute"])
+    played = m[m.season == TEST]
+    on = onset(played)
+    state = played.set_index(["game_id", "minute"])
     at = state.loc[list(on.items())]
     on = on[((at.period < 4) | (at.secs_left >= 180)).to_numpy()]
-    alarms = m.loc[X.index[season == 2022][fired], ["game_id", "minute"]]
+    alarms = m.loc[X.index[test][fired], ["game_id", "minute"]]
     gap = alarms.game_id.map(on) - alarms.minute
     lead = gap[gap.between(5, 20)].groupby(alarms.game_id).max()
     metrics |= {"horizon": horizon, "collapse_games": len(on), "warned_5min": len(lead) / len(on),

@@ -4,6 +4,8 @@
 
 **Who uses it.** The ad-sales desk of a regional sports streamer that carries NBA games in Los Angeles, Chicago, Houston, Phoenix and Philadelphia (the five largest US cities after New York).
 
+> Sections 1 to 8 describe version 1 as it was planned and built, including the cricket check that has since been removed. Section 9 describes what is live now. Where they differ, section 9 is right.
+
 ## 1. What the data can and cannot support
 
 Checked on 2027-01-01, before design.
@@ -115,3 +117,36 @@ Built on 2027-01-01. Current numbers are in the [README](../README.md).
 - **A collapse counts only with at least 3 minutes of game clock left.** Otherwise the final seconds of almost every game count as a success.
 - **City demand uses the three days before a game** instead of the previous game's lift, which leaked game-day views on back-to-backs.
 - **IPL models retrain on the last two seasons**, chosen on 2015-2022.
+
+## 9. Version 2
+
+Goal: a public demo, basketball only, that covers the main decisions in streaming a live game, with an analyst that visitors can question using their own Gemini key.
+
+### Decisions
+
+| Decision | Choice | Why |
+|---|---|---|
+| Data source | ESPN play-by-play through SportsDataverse | The first source stopped in June 2023. This one runs to the current week, has a wall-clock time on nearly every play, and names the broadcaster |
+| Split | Learn up to 2024-25, score on 2025-26, watch 2026-27 | The test season is recent, and the season in progress shows drift |
+| Second league | WNBA instead of cricket | It tests transfer without leaving basketball |
+| Hosting | Static files, models run in the browser | No server to attack, pay for or keep awake. Python stays the reference, and a test compares the two engines on 150 random game states |
+| Gemini key | Held in one variable in the visitor's tab, sent straight to Google | A proxy would see every visitor's key. Google allows calls from a browser, so none is needed |
+| Retrieval | BM25 first, embeddings to re-order, word search if that fails | Search works without a key, costs one embedding call per question, and can be tested without one |
+| Knowledge base | Written by the training run from its own results | A number in an answer cannot be older than the number on the page |
+
+### New problems
+
+End of game and slot overruns, time to the next ad break, choice of main-screen game, highlight reel, nightly capacity, rights package, and streaming-only against broadcast attention. Each is scored against a rule that someone could use today.
+
+### Mistakes caught while building
+
+- **The game picker first scored games that end within ten minutes as having no drama left.** That punished close finishes and flattered the model. The label now counts every swing up to the last play.
+- **The rights package first chose from all games.** Broadcast and cable pick before a streamer does, so it now chooses only from the games they left.
+- **Free throws in the 2018-19 feed are worth 0 points.** Point totals did not match the official scores until this was fixed.
+- **Games whose plays do not end on the official score are dropped.** About 40 of 10,700.
+
+### Left out on purpose
+
+- **Churn and subscriber models.** No public data has subscribers. Inventing some would prove nothing.
+- **A vector database.** The knowledge base has under 200 short documents and fits in the page.
+- **A server that holds a shared Gemini key.** It would need accounts, rate limits and abuse handling to stay free.

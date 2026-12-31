@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
+from bnb.data import TRAIN
 from bnb.wiki import load_hours
 
 BIN = 5                      # minutes per state step
@@ -46,6 +47,11 @@ def game_inputs(m):
     return list(keep), x
 
 
+def season_page(team_page, season):
+    """Title of the article about one team's season, such as 2025–26_Chicago_Bulls_season."""
+    return f"{season}–{(season + 1) % 100:02d}_{team_page}_season"
+
+
 def game_views(m, titles, points):
     """Log share of English Wikipedia views going to both teams and everyone who scored: games x hours."""
     h = load_hours()
@@ -57,7 +63,8 @@ def game_views(m, titles, points):
         ts = pd.date_range(g.game_date + pd.Timedelta(hours=22), periods=HOURS, freq="h", tz="UTC")
         if not ts.isin(table.index).all():
             continue
-        pages = titles["teams"][g.home] + titles["teams"][g.away]
+        teams = titles["teams"][g.home], titles["teams"][g.away]
+        pages = [*teams, *(season_page(t, g.season) for t in teams)]
         pages += [titles["players"][p] for p in scorers.get(g.game_id, ()) if p in titles["players"]]
         cols = table.columns.intersection(pages)
         rows.append(np.log((table.loc[ts, cols].sum(axis=1) + 1) / total.loc[ts]).to_numpy())
@@ -120,8 +127,11 @@ def predict(f, x):
     return np.einsum("hs,gsk,k->gh", DIFF @ AGG, carry(x, f["phi"]), f["beta"]) + HOUR_FX @ f["hour"]
 
 
-def evaluate(y, x, nights, perms=300):
-    """Held-out nights with and without game state, and a permutation test for the game-state effects."""
+def evaluate(y, x, nights, later, perms=300):
+    """Held-out nights with and without game state, and a permutation test for the game-state effects.
+
+    later: the same three inputs for nights of the held-out season, scored by the finished model and never fitted.
+    """
     nights = np.asarray(nights)
     f = fit(y, x, nights)
     rng = np.random.default_rng(0)
@@ -132,6 +142,11 @@ def evaluate(y, x, nights, perms=300):
         for i in range(5):
             pred[fold == i] = predict(fit(y[fold != i], x[fold != i][:, :, :k], nights[fold != i]), x[fold == i][:, :, :k])
         err[name] = float(np.sqrt(np.mean((target - pred) ** 2)))
+
+    y2, x2, n2 = later
+    rmse = lambda k, g: float(np.sqrt(np.mean((y2 @ DIFF.T - predict(g, x2[:, :, :k])) ** 2)))
+    ahead = {"timing only": rmse(len(TIMING), fit(y, x[:, :, :len(TIMING)], nights)), "with game state": rmse(len(COLS), f)}
+    again = fit(y2, x2, n2)
 
     # Swap game-state paths between games that tipped off within the same half hour: timing stays, the story goes.
     tip = x[:, :, 0].argmax(axis=1) // 6
@@ -150,6 +165,8 @@ def evaluate(y, x, nights, perms=300):
     return f, {"games": len(y), "nights": len(set(nights)), "phi": f["phi"],
                "half_life_min": float(BIN * np.log(0.5) / np.log(f["phi"])),
                "beta": dict(zip(COLS, f["beta"].tolist())), "se": dict(zip(COLS, f["se"].tolist())),
+               "next_season": {"games": len(y2), "nights": len(set(n2)), "rmse": ahead, "beta": float(again["beta"][-1]),
+                               "t": float(again["beta"][-1] / again["se"][-1])},
                "permutation_p": dict(zip(STATE, p.tolist())), "holdout_rmse": err}
 
 
@@ -167,10 +184,10 @@ def attention_path(m, phi, beta, start=0.0):
 
 
 def typical_path(m, last=160):
-    """Average game-driven attention at each minute of a 2021-22 game.
+    """Average game-driven attention at each minute of a 2024-25 game.
 
     Audiences build through every game and a rate card already prices that. Subtracting this leaves only how
     much this game differs from a typical one at the same minute.
     """
-    t = m[m.live & (m.season == 2021)]
+    t = m[m.live & (m.season == TRAIN)]
     return t.groupby(t.minute.clip(upper=last)).attention.mean().rolling(5, min_periods=1, center=True).mean()

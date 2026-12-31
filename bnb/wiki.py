@@ -21,12 +21,17 @@ UA = {"User-Agent": "sports-attention-research/0.1"}
 
 
 def _get(url, **params):
-    """GET that backs off when Wikimedia asks for it."""
+    """GET that backs off when Wikimedia asks for it or drops the connection."""
     for attempt in range(6):
-        r = requests.get(url, headers=UA, timeout=30, params=params or None)
-        if r.status_code != 429:
-            break
-        wait = r.headers.get("Retry-After", "")
+        wait = ""
+        try:
+            r = requests.get(url, headers=UA, timeout=30, params=params or None)
+            if r.status_code != 429:
+                return r
+            wait = r.headers.get("Retry-After", "")
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt == 5:
+                raise
         time.sleep(min(int(wait), 60) if wait.isdigit() else 5 * (attempt + 1))
     return r
 

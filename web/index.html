@@ -4,10 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Baskets &amp; Ballers</title>
-<meta name="description" content="Prices live basketball ad breaks from what is happening in the game.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap">
+<meta name="description" content="Machine learning for live basketball streaming: ad prices, break timing, game choice, capacity and rights, with an analyst you can question.">
+<link rel="preload" href="fonts/urbanist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,9 +15,10 @@
     <button class="menu" aria-expanded="false" aria-controls="links" aria-label="Menu"><span></span><span></span></button>
     <div class="links" id="links">
       <a href="#home">Home</a>
-      <a href="#cities">Cities</a>
-      <a href="#timeline">Timeline</a>
-      <a href="#price">Break price</a>
+      <a href="#desk">Live desk</a>
+      <a href="#ask">Ask</a>
+      <a href="#replays">Replays</a>
+      <a href="#upcoming">Upcoming</a>
       <a href="#players">Players</a>
       <a href="#evidence">Evidence</a>
     </div>
@@ -28,21 +27,66 @@
   <div class="tip" id="court-tip" role="status" hidden></div>
   <div class="foot">
     <p class="key"><span id="key-low"></span><i aria-hidden="true"></i><span id="key-high"></span></p>
-    <h1>Ad pricing for live basketball</h1>
+    <h1>Decisions for live basketball streaming</h1>
   </div>
 </header>
 
 <main>
-  <section id="cities">
-    <h2>What each market had to sell</h2>
-    <p class="lead">2022-23 season, the five largest US cities after New York. Garbage time means one team is at least 97% likely to win.</p>
-    <div class="scroll"><table id="city-table">
-      <thead><tr><th>Team</th><th class="num">TV homes</th><th>Breaks aired in garbage time</th><th>Best matchups to sell at a premium</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
+  <section id="desk">
+    <h2>Run the next ten minutes</h2>
+    <p class="lead">Set the state of a game. Four models answer in your browser: what the next ad break is worth, when it will start, whether the audience is about to leave, and when the game will end.</p>
+    <div class="desk">
+      <form id="quote">
+        <label>Home lead now <output for="margin"></output><input type="range" id="margin" min="-40" max="40" value="4"></label>
+        <label>Home lead 10 minutes ago <output for="margin_10_ago"></output><input type="range" id="margin_10_ago" min="-40" max="40" value="-3"></label>
+        <label>Quarter <select id="period"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4" selected>4th</option><option value="5">Overtime</option></select></label>
+        <label>Minutes left in it <output for="minutes"></output><input type="range" id="minutes" min="0.5" max="12" step="0.5" value="7"></label>
+        <label>Minutes since the last break <output for="since_break"></output><input type="range" id="since_break" min="0" max="20" value="6"></label>
+        <label>Timeouts so far this quarter <output for="timeouts"></output><input type="range" id="timeouts" min="0" max="6" value="0"></label>
+        <label>Price a break that airs in <select id="horizon"><option value="5">5 minutes</option><option value="10" selected>10 minutes</option></select></label>
+      </form>
+      <div class="ticket" aria-live="polite">
+        <p class="cpm"><b id="q-cpm">-</b> <span id="q-unit">per thousand viewers</span></p>
+        <dl>
+          <div><dt>Compared with an average break</dt><dd id="q-price">-</dd></div>
+          <div><dt>Home team wins</dt><dd id="q-wp">-</dd></div>
+          <div><dt>Garbage time when the break airs</dt><dd id="q-risk">-</dd></div>
+          <div><dt>A break starts within 2 minutes</dt><dd id="q-break">-</dd></div>
+          <div><dt>Final whistle in</dt><dd id="q-end">-</dd></div>
+        </dl>
+        <p class="note">The price assumes a $30 average break. Load your own rate card to replace it.</p>
+      </div>
+    </div>
   </section>
 
-  <section id="timeline">
+  <section id="ask">
+    <h2>Ask the analyst</h2>
+    <p class="lead">Questions are answered from the results on this page and the live models above, with sources. Search works right away. Written answers need your own Gemini key, which Google gives out free.</p>
+    <form id="key-form" class="key-form" autocomplete="off">
+      <label class="grow">Gemini API key <input type="password" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" data-1p-ignore data-lpignore="true"></label>
+      <label>Model <select id="model"></select></label>
+      <button id="use-key">Use key</button>
+      <button type="button" id="forget" class="plain" hidden>Forget key</button>
+    </form>
+    <p id="key-status" class="status" role="status">No key yet. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get a free key from Google AI Studio</a></p>
+    <details><summary>What happens to my key and my questions?</summary>
+      <ul>
+        <li>The key stays in this tab's memory. It is never saved, and it is gone when you reload or close the tab.</li>
+        <li>Your browser sends it straight to Google. This site has no server that could see it, and the page is only allowed to contact Google and itself.</li>
+        <li>On the free plan Google may use what you ask to improve its products. Do not paste anything confidential.</li>
+        <li>Use a key made only for this, and delete it in Google AI Studio when you are done.</li>
+      </ul>
+    </details>
+    <form id="ask-form" class="ask-form">
+      <label for="question">Your question</label>
+      <textarea id="question" rows="2" maxlength="500" placeholder="The home team is up 18 with 8 minutes left in the 4th. What should I charge for the next break?"></textarea>
+      <button id="ask-button">Search</button>
+    </form>
+    <div class="prompts" id="prompts" aria-label="Example questions"></div>
+    <div id="answer" aria-live="polite"></div>
+  </section>
+
+  <section id="replays">
     <h2>Replay a game</h2>
     <div class="controls">
       <label>City <select id="pick-city"></select></label>
@@ -51,8 +95,10 @@
     <figure>
       <figcaption id="wp-title">Home win probability</figcaption>
       <div class="chart" id="wp"></div>
-      <p class="legend"><span class="sw band"></span>Garbage time</p>
+      <p class="legend"><span class="sw band"></span>Garbage time<span class="sw yellow"></span>Reel play</p>
     </figure>
+    <h3>The reel, cut by how far each play moved the odds</h3>
+    <ol class="reel" id="reel"></ol>
     <figure>
       <figcaption>Price set 10 minutes before each break <small>1.00 is the average break</small></figcaption>
       <div class="chart" id="bp"></div>
@@ -63,31 +109,36 @@
     </table></div></details>
   </section>
 
-  <section id="price">
-    <h2>Price the next break</h2>
-    <div class="desk">
-      <form id="quote">
-        <label>Home lead now <output for="margin"></output><input type="range" id="margin" min="-40" max="40" value="4"></label>
-        <label>Home lead 10 minutes ago <output for="margin_10_ago"></output><input type="range" id="margin_10_ago" min="-40" max="40" value="-3"></label>
-        <label>Quarter <select id="period"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4" selected>4th</option><option value="5">Overtime</option></select></label>
-        <label>Minutes left in it <output for="minutes"></output><input type="range" id="minutes" min="0.5" max="12" step="0.5" value="7"></label>
-        <label>Break airs in <select id="horizon"><option value="5">5 minutes</option><option value="10" selected>10 minutes</option></select></label>
-      </form>
-      <div class="ticket" aria-live="polite">
-        <p class="cpm"><b id="q-cpm">-</b> per thousand viewers</p>
-        <dl>
-          <div><dt>Compared with an average break</dt><dd id="q-price">-</dd></div>
-          <div><dt>Home team wins</dt><dd id="q-wp">-</dd></div>
-          <div><dt>Garbage time when it airs</dt><dd id="q-risk">-</dd></div>
-        </dl>
-        <p class="note">Based on an assumed $30 average. Load your own rate card to replace it.</p>
-      </div>
-    </div>
+  <section id="upcoming">
+    <h2>Games to price up next</h2>
+    <p class="lead" id="upcoming-lead"></p>
+    <div class="scroll"><table id="upcoming-table">
+      <thead><tr><th>Game</th><th>Market</th><th class="num">Attention forecast</th><th class="num">Home win chance</th><th>Shown on</th></tr></thead><tbody></tbody>
+    </table></div>
+  </section>
+
+  <section id="rights">
+    <h2>Which games to buy</h2>
+    <p class="lead" id="rights-lead"></p>
+    <div class="scroll"><table id="rights-bars"><thead><tr><th>Package</th><th>Attention drawn, against the average game</th></tr></thead><tbody></tbody></table></div>
+    <h3>Biggest games still to come this season</h3>
+    <div class="scroll"><table id="rights-table">
+      <thead><tr><th>Date</th><th>Game</th><th class="num">Against an average game</th><th>Shown on</th></tr></thead><tbody></tbody>
+    </table></div>
+  </section>
+
+  <section id="cities">
+    <h2>What each market had to sell</h2>
+    <p class="lead">2025-26 season, the five largest US cities after New York. Garbage time means one team is at least 97% likely to win.</p>
+    <div class="scroll"><table id="city-table">
+      <thead><tr><th>Team</th><th class="num">TV homes</th><th>Breaks aired in garbage time</th><th>Best matchups to sell at a premium</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
   </section>
 
   <section id="players">
     <h2>Players with more pull than their scoring explains</h2>
-    <p class="lead">Expected daily Wikipedia readers over the two weeks after each player's last game of 2022-23, compared with players who score the same.</p>
+    <p class="lead">Expected daily Wikipedia readers over the next two weeks, compared with players who score the same this season.</p>
     <div class="scroll"><table id="player-table">
       <thead><tr><th>Player</th><th>Market</th><th class="num">Points per game</th><th class="num">Daily readers expected</th><th class="num">Against scoring peers</th></tr></thead>
       <tbody></tbody>
@@ -96,17 +147,22 @@
 
   <section id="evidence">
     <h2>Does it work?</h2>
-    <p class="lead">Forecasts are tested on games the models never trained on. Revenue figures are simulations, because no ad bids are public.</p>
+    <p class="lead" id="proof-lead"></p>
     <div class="scroll"><table id="proof">
       <thead><tr><th>Question</th><th>Result</th><th>What it had to beat</th></tr></thead><tbody></tbody>
+    </table></div>
+    <h3>Are the models holding up this season?</h3>
+    <div class="scroll"><table id="drift">
+      <thead><tr><th>Model</th><th>Measure</th><th class="num">2025-26 test</th><th class="num">2026-27 so far</th></tr></thead><tbody></tbody>
     </table></div>
     <figure>
       <figcaption>Revenue against a quarterly rate card, if real viewers respond more or less than Wikipedia readers do</figcaption>
       <div class="chart" id="sweep"></div>
       <p class="legend"><span class="sw orange"></span>Priced at full strength<span class="sw navy"></span>Priced at half strength</p>
     </figure>
+    <p class="credit">Play-by-play and schedules: ESPN through <a href="https://github.com/sportsdataverse/sportsdataverse-data" rel="noopener noreferrer">SportsDataverse</a> (their compilation is CC BY 4.0). Attention: <a href="https://dumps.wikimedia.org/other/pageviews/readme.html" rel="noopener noreferrer">Wikimedia pageviews</a>. TV homes: <a href="https://ustvdb.com/seasons/2022-23/markets/" rel="noopener noreferrer">Nielsen estimates, 2022-23</a>. Not affiliated with the NBA, ESPN or any streaming service. <a href="https://github.com/Tarankit-Baraik/Baskets-N-Ballers" rel="noopener noreferrer">Code and method</a>.</p>
   </section>
 </main>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

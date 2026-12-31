@@ -1,4 +1,7 @@
-// Frontend for the Baskets & Ballers API. Every number on the page comes from /artifacts or /api/quote.
+// The page. Every number comes from /artifacts or from engine.js, and all text is set as text, never as HTML.
+import { quote as price } from "./engine.js";
+import { GeminiError, MODELS, ask, checkKey, makeIndex, search } from "./rag.js";
+
 const $ = s => document.querySelector(s);
 const pct = (v, d = 0) => (v * 100).toFixed(d) + "%";
 const signed = (v, d = 1) => (v > 0 ? "+" : "") + pct(v, d);
@@ -165,6 +168,12 @@ function drawGame(g) {
     i = j;
   }
   svg("path", { d: path(mins, g.p, f.X, f.Y), fill: "none", stroke: "#1b5e9b", "stroke-width": 2.5, "stroke-linejoin": "round" }, f.s);
+  for (const k of g.plays) svg("circle", { cx: f.X(k.minute), cy: f.Y(g.p[k.minute]), r: 6, fill: "#f6c026", stroke: "#12355b", "stroke-width": 1.5 }, f.s);
+  $("#reel").replaceChildren(...g.plays.map(k => {
+    const li = el("li"), pts = Math.round(Math.abs(k.shift) * 100);
+    li.append(el("b", k.player), `, ${k.team}, ${k.when}. Moved the odds by ${pts} ${pts === 1 ? "point" : "points"}.`);
+    return li;
+  }));
   hover($("#wp"), f, mins, i => [[pct(g.p[i]), "home win"], [clock(g, i), ""], [Math.abs(g.margin[i]) || "Level", g.margin[i] ? `up, ${g.margin[i] > 0 ? g.home : g.away}` : ""], [pct(g.risk[i]), "garbage time in 10 min"]]);
 
   const all = g.breaks.flatMap(b => [b.price, b.audience]);
@@ -218,42 +227,184 @@ function playerTable(players) {
     row($("#player-table tbody"), [p.player, { text: p.city, note: p.team }, { text: p.ppg.toFixed(1), num: 1 }, { text: p.views_next.toLocaleString("en-US"), num: 1 }, { text: `${(1 + p.value_gap).toFixed(1)}x`, num: 1 }]);
 }
 
+const shown = n => n || "Local broadcast";
+const day = d => new Date(d + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+
+function upcomingTable(games, asOf) {
+  $("#upcoming-lead").textContent = `The next two weeks in the five cities, strongest first. Forecast made on ${day(asOf)}: how far attention to the team should rise above its normal day.`;
+  for (const g of [...games].sort((a, b) => b.predicted - a.predicted).slice(0, 12))
+    row($("#upcoming-table tbody"), [{ text: `${g.name} ${g.home ? "vs" : "at"} ${g.opponent_name}`, note: day(g.date) }, g.city, { text: signed(g.predicted, 0), num: 1 }, { text: pct(g.home_win), num: 1 }, shown(g.network)]);
+}
+
+function rightsTables(s, ahead) {
+  const d = s.rights.drawn, max = d["perfect hindsight"];
+  $("#rights-lead").textContent = `A ${s.rights.games}-game package chosen before 2025-26 began, from games that broadcast and cable had not taken. Real packages also follow league rules and shared picks, so this is a guide and not a like-for-like contest.`;
+  for (const [k, name] of [["perfect hindsight", "Perfect hindsight"], ["model", "Model's package"], ["actual streaming-only games", "Games that were streaming-only"], ["best teams", "Best teams last season"], ["random games", "Random games"]]) {
+    const td = el("td"), m = el("div", null, "meter"), bar = el("i");
+    bar.style.width = d[k] / max * 16 + "rem";
+    m.append(bar, `${d[k].toFixed(2)}x`);
+    td.append(m);
+    row($("#rights-bars tbody"), [name, td]);
+  }
+  for (const g of ahead) row($("#rights-table tbody"), [day(g.date), `${g.away_name} at ${g.home_name}`, { text: `${g.index.toFixed(1)}x`, num: 1 }, shown(g.network)]);
+}
+
 function proofTable(s) {
-  const a = s.alarm["10"], att = s.attention, d = s.pricing["10"].policies, g = s.guarantee.plans, e = s.elasticity.effects;
+  const a = s.alarm["10"], att = s.attention, d = s.pricing["10"].policies, g = s.guarantee.plans;
+  const e = s.end, b = s.break, w = s.switch, l = s.load.plans, r = s.rights.drawn, n = s.wnba;
+  $("#proof-lead").textContent = `${s.data.games.toLocaleString("en-US")} NBA games. Results are from 2025-26, a season the models never trained on, except the first row, which is an estimate from the seasons before. Revenue figures are simulations, because no ad bids are public.`;
   const rows = [
-    ["Does excitement hold attention?", `Yes. Modelled attention is ${pct(-att.fourth_quarter_gap)} lower in fourth-quarter garbage time than in fourth quarters still in doubt`, `Chance. A shuffled game does as well ${pct(att.permutation_p.volatility, 1)} of the time`, `${att.games} games on ${att.nights} nights, half-life ${Math.round(att.half_life_min)} minutes`],
-    ["Can we see garbage time coming?", `${pct(a.warned_5min)} of collapses flagged 5 to 20 minutes ahead, ${pct(a.precision)} of alarms right`, `Precision-recall ${a.scores.model.pr_auc.toFixed(3)}, against ${a.scores["win prob + clock"].pr_auc.toFixed(3)} for win probability and clock`, `${a.collapse_games} collapses in 2022-23`],
+    ["Does excitement hold attention?", `Yes. Modelled attention is ${pct(-att.fourth_quarter_gap)} lower in fourth-quarter garbage time than in fourth quarters still in doubt`, `Chance. A shuffled game does as well ${pct(att.permutation_p.volatility, 1)} of the time`, `${att.games} games on ${att.nights} nights. The effect in each season alone, ${att.by_season[0].season} to ${att.by_season.at(-1).season}: ${att.by_season.map(x => x.beta.toFixed(2)).join(", ")}`],
+    ["Can we see garbage time coming?", `${pct(a.warned_5min)} of collapses flagged 5 to 20 minutes ahead, ${pct(a.precision)} of alarms right`, `Precision-recall ${a.scores.model.pr_auc.toFixed(3)}, against ${a.scores["win prob + clock"].pr_auc.toFixed(3)} for win probability and clock`, `${a.collapse_games} collapses. A neural network scored ${s.gru.test.pr_auc.toFixed(3)}, so the trees ship`],
     ["Does re-pricing pay?", `${signed(d.dynamic.over_rate_card)} revenue, and overpaid audience falls from ${pct(d["rate card"].wasted_share, 1)} to ${pct(d.dynamic.wasted_share, 1)}`, "A rate card tuned for each quarter", `Simulated over ${s.pricing.breaks.toLocaleString("en-US")} real breaks`],
-    ["How much can we guarantee?", `Guarantee ${pct(g["quantile model"].guaranteed_share)} of delivery for ${signed(g["quantile model"].income_per_game / g["guarantee the average"].income_per_game - 1)} income`, "Guaranteeing the average", `A simple fixed quantile earns ${signed(g["same quantile for all"].income_per_game / g["guarantee the average"].income_per_game - 1)}, so the model adds little`],
+    ["When will the next break start?", `${pct(b.alert.right)} of calls right while catching ${pct(b.alert.caught)} of breaks`, `${pct(b.alert_clock.right)} right for the game clock alone`, "Two minutes of warning to fetch ads for every stream"],
+    ["When will the game end?", `Off by ${e.mae.toFixed(1)} minutes on average, and the 80% range held ${pct(e.coverage)} of the time`, `Off by ${e.mae_usual.toFixed(1)} minutes for the usual time left`, `${pct(e.overrun_rate)} of games overran 150 minutes. ${pct(e.overrun.model.recall)} of those were called at the start of the 4th`],
+    ["Which live game goes on the main screen?", `${pct(w.captured.model)} of the drama a perfect picker would catch`, `${pct(w.captured[w.best_rule])} for the ${w.best_rule}, ${pct(w.captured.random)} for a random game`, `${w.decisions.toLocaleString("en-US")} choices on ${w.nights} nights`],
+    ["Which plays make the reel?", `Ten clips hold ${pct(s.reel["by swing"])} of a game's scoring drama`, `${pct(s.reel["ten random baskets"])} for ten random baskets`, `${s.reel.games.toLocaleString("en-US")} games, about ${Math.round(s.reel.plays_per_game)} scoring plays each`],
+    ["How much capacity does tonight need?", `Short on ${pct(l.model.over, 1)} of nights with ${pct(l.model.spare)} to spare on the rest`, `Short on ${pct(l["one headroom for all"].over, 1)} with ${pct(l["one headroom for all"].spare)} to spare for one fixed headroom`, "Attention stands in for concurrent streams"],
+    ["Which games should we buy?", `${r.model.toFixed(2)}x the average game's attention`, `${r["best teams"].toFixed(2)}x for picking the best teams`, `${s.rights.games} games chosen before the season`],
+    ["How much can we guarantee?", `Guarantee ${pct(g["quantile model"].guaranteed_share)} of delivery for ${signed(g["quantile model"].income_per_game / g["guarantee the average"].income_per_game - 1)} income`, "Guaranteeing the average", `Simulated. One fixed quantile earns ${signed(g["same quantile for all"].income_per_game / g["guarantee the average"].income_per_game - 1)}`],
     ["Which campaign goes where?", `${signed(s.allocation.mean_gain)} buyer value`, "First come, first served", `${s.allocation.nights.length} random nights, illustrative campaigns`],
     ["Which matchups deserve a premium?", `Forecast error ${s.city_demand.mae_model.toFixed(3)}`, `${s.city_demand.mae_city_average.toFixed(3)} for the city's average`, `The top fifth drew ${pct(s.city_demand.premium_lift)} more attention than the rest`],
     ["Which player to sponsor next?", `Forecast error ${s.momentum.mae_model.toFixed(3)}`, `${s.momentum.mae_last_two_weeks.toFixed(3)} for repeating the last two weeks`, `${s.momentum.players} players`],
-    ["Does it transfer to cricket?", `Partly. Win probability transfers; the alarm scores ${s.ipl.alarm.scores.model.pr_auc.toFixed(3)}`, `${s.ipl.alarm.scores["win prob + clock"].pr_auc.toFixed(3)} for win probability and balls left, so use that instead`, `${s.ipl.test_matches} IPL chases, 2023 to ${s.ipl.last_match.slice(0, 4)}`]];
-  for (const [q, r, b, note] of rows) row($("#proof tbody"), [q, { text: r, note: note }, b]);
+    ["Does it work for the WNBA?", `Win probability and the alarm do. Break timing does not: ${n.breaks.pr_auc.toFixed(3)} against ${b.scores.model.pr_auc.toFixed(3)} in the NBA`, `Alarm ${n.alarm.pr_auc.toFixed(3)}, against ${n.alarm.win_prob_only.toFixed(3)} for win probability alone`, `${n.games} games, nothing refitted`]];
+  for (const [q, res, rival, note] of rows) row($("#proof tbody"), [q, { text: res, note }, rival]);
+
+  const wp = s.win_prob, f3 = v => v.toFixed(3);
+  for (const [name, what, was, now] of [
+    ["Win probability", "Calibration error, lower is better", pct(wp.models.logistic.test_ece, 1), pct(wp.now.ece, 1)],
+    ["Garbage-time alarm", "Precision-recall, higher is better", f3(a.scores.model.pr_auc), f3(a.now.pr_auc)],
+    ["Next break", "Precision-recall, higher is better", f3(b.scores.model.pr_auc), f3(b.now.pr_auc)],
+    ["Final whistle", "Outcomes inside the 80% range", pct(e.coverage), pct(e.coverage_now)],
+    ["Matchup demand", "Forecast error, lower is better", f3(s.city_demand.mae_model), f3(s.city_demand.now.mae_model)],
+    ["Capacity", "Nights that fell short, target 5%", pct(l.model.over, 1), pct(s.load.now.model.over, 1)]])
+    row($("#drift tbody"), [name, what, { text: was, num: 1 }, { text: now, num: 1 }]);
 }
 
-// ---- Live quote ----
-let pending;
-async function quote() {
+// ---- Live desk ----
+function updateDesk(engine) {
   const v = id => +$("#" + id).value;
   const lead = n => n === 0 ? "level" : `${n > 0 ? "up" : "down"} ${Math.abs(n)}`;
   const set = (id, t) => { $(`output[for=${id}]`).textContent = t; };
   // Overtime lasts 5 minutes.
   $("#minutes").max = v("period") === 5 ? 5 : 12;
-  set("margin", lead(v("margin"))); set("margin_10_ago", lead(v("margin_10_ago"))); set("minutes", v("minutes"));
-  pending?.abort();
-  pending = new AbortController();
-  try {
-    const r = await fetch("api/quote", { method: "POST", signal: pending.signal, headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ margin: v("margin"), margin_10_ago: v("margin_10_ago"), period: v("period"), seconds_left: Math.round(v("minutes") * 60), horizon: v("horizon") }) });
-    if (!r.ok) throw new Error(`the price service returned ${r.status}`);
-    const q = await r.json();
-    $("#q-cpm").textContent = `$${q.cpm.toFixed(2)}`;
-    $("#q-price").textContent = signed(q.price_index - 1);
-    $("#q-wp").textContent = pct(q.home_win_prob);
-    $("#q-risk").textContent = q.garbage_now ? "Already there" : pct(q.garbage_risk);
-  } catch (e) {
-    if (e.name !== "AbortError") { $("#q-cpm").textContent = "No price"; $("#q-price").textContent = e.message; }
+  set("margin", lead(v("margin"))); set("margin_10_ago", lead(v("margin_10_ago")));
+  for (const id of ["minutes", "since_break", "timeouts"]) set(id, v(id));
+  const q = price(engine, { margin: v("margin"), margin_10_ago: v("margin_10_ago"), period: v("period"), seconds_left: Math.round(v("minutes") * 60), horizon: v("horizon"), since_break: v("since_break"), timeouts: v("timeouts") });
+  $("#q-cpm").textContent = `$${q.cpm.toFixed(2)}`;
+  $("#q-price").textContent = signed(q.price_index - 1);
+  $("#q-wp").textContent = pct(q.home_win_prob);
+  $("#q-risk").textContent = q.garbage_now ? "Already there" : pct(q.garbage_risk);
+  $("#q-break").textContent = pct(q.break_soon) + (q.fetch_ads ? ", fetch ads now" : "");
+  $("#q-end").textContent = `${Math.round(q.minutes_left)} min (${Math.round(q.minutes_left_low)} to ${Math.round(q.minutes_left_high)})`;
+}
+
+// What the analyst may run, in the units it is told to quote.
+const priceBreak = engine => a => {
+  const minutes = Math.min(a.minutes_left, a.quarter === 5 ? 5 : 12);
+  const q = price(engine, { margin: a.margin, margin_10_ago: a.margin_10_ago ?? a.margin, period: a.quarter, seconds_left: Math.round(minutes * 60),
+    ...(a.since_break != null && { since_break: a.since_break }), ...(a.timeouts != null && { timeouts: a.timeouts }) });
+  const percent = x => Math.round(x * 100);
+  return { cpm_dollars_simulated: +q.cpm.toFixed(2), price_against_average_break_percent: +((q.price_index - 1) * 100).toFixed(1), home_win_percent: percent(q.home_win_prob),
+    garbage_time_now: q.garbage_now, garbage_time_when_break_airs_percent: percent(q.garbage_risk), break_within_two_minutes_percent: percent(q.break_soon),
+    minutes_to_final_whistle: Math.round(q.minutes_left), minutes_to_final_whistle_80_percent_range: [Math.round(q.minutes_left_low), Math.round(q.minutes_left_high)] };
+};
+
+// ---- Analyst ----
+const PROMPTS = ["Home team up 18 with 8 minutes left in the 4th. What should I charge for the next break?", "How far ahead can you warn ad servers about a break?",
+  "Which upcoming Lakers game is worth a premium?", "Write a short pitch to a Phoenix advertiser", "When would dynamic pricing lose money?"];
+
+function analyst(docs, engine) {
+  const index = makeIndex(docs), byId = new Map(docs.map(d => [d.id, d])), out = $("#answer"), status = $("#key-status");
+  let key = "", history = [], busy; // the key lives in this variable and nowhere else
+  for (const [id, name] of Object.entries(MODELS)) $("#model").append(new Option(name, id));
+  const say = (text, bad) => { status.textContent = text; status.classList.toggle("bad", !!bad); };
+  const link = (d, text) => { const a = el("a", text); a.href = `#${d.at}`; return a; };
+
+  const sources = (list, title) => {
+    const ol = el("ol", null, "sources");
+    for (const d of list) { const li = el("li"); li.append(link(d, d.title), el("p", d.text)); ol.append(li); }
+    return [el("h3", title), ol];
+  };
+  const lookup = q => {
+    const found = search(index, q, 4);
+    out.replaceChildren(...(found.length ? sources(found, "Closest results") : [el("p", "Nothing here matches those words. Try a team, a player or a topic such as capacity, highlights or rights.")]));
+  };
+  const show = r => {
+    const p = el("p"), order = [];
+    // A citation becomes a numbered link only when it names a source that was really given.
+    const known = new Set(r.docs.map(d => d.id));
+    const text = r.text.replace(/\*\*/g, "").replace(/\s*\[([a-z0-9-]+(?:, ?[a-z0-9-]+)*)\]/g, (all, ids) => ids.split(/, ?/).some(id => known.has(id)) ? all : "");
+    for (const piece of text.split(/(\[[a-z0-9-]+(?:, ?[a-z0-9-]+)*\])/)) {
+      if (!/^\[[a-z]/.test(piece)) { p.append(piece); continue; }
+      for (const id of piece.slice(1, -1).split(/, ?/)) {
+        const d = byId.get(id);
+        if (!known.has(id)) continue;
+        if (!order.includes(d)) order.push(d);
+        const a = link(d, `[${order.indexOf(d) + 1}]`);
+        a.className = "cite";
+        a.setAttribute("aria-label", `Source: ${d.title}`);
+        p.append(a);
+      }
+    }
+    const notes = [];
+    if (r.runs.length) notes.push(el("p", "Used the live models for this situation. Ad prices are simulated.", "status"));
+    if (!order.length && !r.runs.length) notes.push(el("p", "This answer names no source, so check it before you use it.", "status bad"));
+    if (r.unchecked.length) notes.push(el("p", `Not found in the sources: ${r.unchecked.join(", ")}. Check before you use ${r.unchecked.length === 1 ? "it" : "them"}.`, "status bad"));
+    if (!r.semantic) notes.push(el("p", "Sources were picked by word search only, because Google's embedding service did not answer.", "status"));
+    out.replaceChildren(p, ...notes, ...(order.length ? sources(order, "Sources") : []));
+  };
+
+  $("#key-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const typed = $("#key").value.trim();
+    if (!typed) return say("Paste a key first.", true);
+    $("#key").value = "";
+    if (!/^[\w.~-]{20,200}$/.test(typed)) return say("That does not look like a Gemini key. Copy the whole key from Google AI Studio.", true);
+    $("#use-key").disabled = true;
+    say("Checking the key with Google.");
+    try {
+      await checkKey(typed, $("#model").value);
+      key = typed;
+      $("#forget").hidden = false;
+      $("#ask-button").textContent = "Ask";
+      say("Key ready. It stays in this tab until you reload, close it or forget the key.");
+    } catch (err) { say(err.message, true); }
+    $("#use-key").disabled = false;
+  });
+  $("#forget").addEventListener("click", () => {
+    busy?.abort();
+    key = ""; history = [];
+    $("#forget").hidden = true;
+    $("#ask-button").textContent = "Search";
+    out.replaceChildren();
+    say("Key forgotten.");
+  });
+  $("#ask-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const q = $("#question").value.trim();
+    if (!q) return $("#question").focus();
+    if (!key) return lookup(q);
+    busy?.abort();
+    const mine = busy = new AbortController();
+    $("#ask-button").disabled = true;
+    out.replaceChildren(el("p", "Reading the sources."));
+    try {
+      const r = await ask({ index, question: q, key, model: $("#model").value, engine: priceBreak(engine), history, signal: mine.signal });
+      history = r.history;
+      show(r);
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      lookup(q);
+      out.prepend(el("p", err instanceof GeminiError ? err.message : "The answer could not be read. Try again.", "status bad"));
+    } finally { if (busy === mine) $("#ask-button").disabled = false; }
+  });
+  $("#question").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#ask-form").requestSubmit(); } });
+  for (const text of PROMPTS) {
+    const b = el("button", text);
+    b.type = "button";
+    b.addEventListener("click", () => { $("#question").value = text; $("#ask-form").requestSubmit(); });
+    $("#prompts").append(b);
   }
 }
 
@@ -264,11 +415,13 @@ async function quote() {
     e.currentTarget.setAttribute("aria-expanded", open);
   });
   $("#links").addEventListener("click", () => { $("#links").classList.remove("open"); $(".menu").setAttribute("aria-expanded", false); });
-  $("#quote").addEventListener("input", quote);
-  quote();
   try {
-    const [summary, cities, replays, players] = await Promise.all(["summary", "cities", "replays", "players"].map(load));
-    drawCourt(cities); cityTable(cities); playerTable(players); proofTable(summary); drawSweep(summary.pricing.sweep);
+    const [summary, cities, replays, players, upcoming, rights, docs, engine] = await Promise.all(["summary", "cities", "replays", "players", "upcoming", "rights", "docs", "engine"].map(load));
+    $("#quote").addEventListener("submit", e => e.preventDefault());
+    $("#quote").addEventListener("input", () => updateDesk(engine));
+    updateDesk(engine);
+    analyst(docs, engine);
+    drawCourt(cities); cityTable(cities); playerTable(players); upcomingTable(upcoming, summary.data.last_game); rightsTables(summary, rights); proofTable(summary); drawSweep(summary.pricing.sweep);
     const city = $("#pick-city"), game = $("#pick-game");
     for (const c of [...new Set(cities.map(c => c.city))]) city.append(new Option(c));
     const fill = () => {
@@ -280,12 +433,14 @@ async function quote() {
     city.addEventListener("change", fill);
     game.addEventListener("change", () => drawGame(replays.find(g => g.id === game.value)));
     fill();
-    let timer;
+    let timer, width = innerWidth;
     addEventListener("resize", () => {
+      if (innerWidth === width) return; // a phone's address bar changes only the height
+      width = innerWidth;
       clearTimeout(timer);
       timer = setTimeout(() => { drawGame(replays.find(g => g.id === game.value)); drawSweep(summary.pricing.sweep); }, 150);
     });
   } catch (e) {
-    $("main").prepend(el("p", `The results could not be loaded: ${e.message}. Run "python -m bnb.pipeline train", then reload.`, "error"));
+    $("main").prepend(el("p", `The results could not be loaded: ${e.message}. Reload the page to try again.`, "error"));
   }
 })();
