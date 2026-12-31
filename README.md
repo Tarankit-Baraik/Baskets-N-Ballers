@@ -40,7 +40,7 @@ The response of attention to a swing in win probability is the number that prici
 | 2024-25 | 24 | 0.150 | 0.023 |
 | 2025-26 | 40 | 0.070 | 0.040 |
 
-The latest season is smaller at 59% of the pooled 0.119, and with t = 1.7 on 40 games it is not clearly above zero. If that is the true level, pricing at full strength earns +0.3% and at half strength +0.5%. That is why the advice is to start at half strength.
+The latest season is smaller at 59% of the pooled 0.119, and with t = 1.7 on 40 games it is not clearly above zero. If that is the true level, pricing at full strength earns +0.3% and at half strength +0.5%. That is why the advice is to start at half strength. More held-out nights would settle it: raise the number in `night_sample` and rerun `fetch`.
 
 ### What did not work
 
@@ -106,6 +106,8 @@ python -m bnb.pipeline train
 ```
 
 `fetch` streams about 20 GB of pageview dumps and keeps only the counts it needs. It can be stopped and restarted.
+
+To publish the site, sign in to Vercel once and run `npx vercel@latest deploy --prod`. Only `web/` and `vercel.json` are uploaded.
 
 ## Where to look
 

@@ -45,9 +45,12 @@ def article_titles(games, points):
 
 
 def night_sample(games):
-    """Nights for the hourly pageviews: 8 in the held-out season to check the attention model, 67 before it to fit."""
+    """Nights for the hourly pageviews: 5 in the held-out season to check the attention model, 67 before it to fit.
+
+    shortcut: 5 nights leave a wide error on the held-out effect. Raise the first number and rerun fetch to narrow it.
+    """
     recent = [d for d in data.sample_nights(games, [2023, 2024], 36) if d < pd.Timestamp("2024-11-12")]
-    return data.sample_nights(games, [data.TEST], 8) + data.sample_nights(games, [2021, 2022], 48) + recent
+    return data.sample_nights(games, [data.TEST], 5) + data.sample_nights(games, [2021, 2022], 48) + recent
 
 
 def fetch():

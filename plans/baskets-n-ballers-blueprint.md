@@ -145,6 +145,10 @@ End of game and slot overruns, time to the next ad break, choice of main-screen 
 - **Free throws in the 2018-19 feed are worth 0 points.** Point totals did not match the official scores until this was fixed.
 - **Games whose plays do not end on the official score are dropped.** About 40 of 10,700.
 
+### Known weak spot
+
+The attention effect is checked on only five nights of 2025-26 (40 games). Eight were planned, and the download was stopped early because the mirror slowed to 0.3 MB/s. Nights are used in the order they were drawn, so the five are still a random sample, but the error is wide. The effect came out smaller than in earlier seasons, and more nights would show whether that is real.
+
 ### Left out on purpose
 
 - **Churn and subscriber models.** No public data has subscribers. Inventing some would prove nothing.
