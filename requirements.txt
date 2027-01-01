@@ -1,6 +1,6 @@
 fastapi==0.139.0
 httpx==0.28.1
-numpy==2.3.4
+numpy==2.6.0
 pandas==2.3.3
 pyarrow==25.0.0
 pytest==9.1.1
