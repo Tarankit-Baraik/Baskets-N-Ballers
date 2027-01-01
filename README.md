@@ -142,6 +142,7 @@ To publish the site, sign in to Vercel once and run `npx vercel@latest deploy --
 | Neural challenger and WNBA transfer | [`bnb/deep.py`](bnb/deep.py), [`bnb/wnba.py`](bnb/wnba.py) |
 | Models in the browser | [`web/engine.js`](web/engine.js) |
 | Retrieval, tool calls, answer checks | [`web/rag.js`](web/rag.js) |
+| Court scenes: 3D players, matching shadows, nine courts | [`art/figure.py`](art/figure.py), [`art/courts.py`](art/courts.py) |
 | Design, decisions and what changed | [`plans/baskets-n-ballers-blueprint.md`](plans/baskets-n-ballers-blueprint.md) |
 
 ## Taking it to a real streamer

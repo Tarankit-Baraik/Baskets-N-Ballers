@@ -36,48 +36,24 @@ const load = async name => {
 };
 
 // ---- Court: one player per team, shadow length shows the share of breaks aired in garbage time ----
-const SPOTS = [ // x, y, turn, jersey
-  { x: 436, y: 164, turn: 20, kit: "#f6c026", skin: "#a85b36" }, { x: 588, y: 184, turn: -35, kit: "#fff", skin: "#7d432b" },
-  { x: 740, y: 368, turn: 60, kit: "#f6c026", skin: "#b9683f" }, { x: 1018, y: 212, turn: 10, kit: "#fff", skin: "#c47b50" },
-  { x: 1072, y: 360, turn: -70, kit: "#fff", skin: "#8e4e31" }, { x: 970, y: 494, turn: 35, kit: "#f6c026", skin: "#a85b36" }];
-
 function drawCourt(all) {
   // Six of the 29 teams fit on the court: the three that wasted the fewest breaks and the three that wasted the most.
   const ranked = [...all].sort((a, b) => a.breaks_in_garbage - b.breaks_in_garbage), cities = [0, -1, 1, -2, 2, -3].map(i => ranked.at(i));
-  const c = $("#court");
-  // Everyone's shadow falls the same way, down and to the left.
-  const lines = svg("g", {}, c);
-  for (const d of ["M440 -4Q269 370 446 742", "M648 152A211 211 0 0 0 648 574", "M1320 76H648V644H1320", "M1162 204A156.5 156.5 0 1 0 1162 512"])
-    svg("path", { d, class: "line" }, lines);
-  const casts = svg("g", { class: "cast", fill: "#1b5e9b", stroke: "#1b5e9b", "stroke-linecap": "round", "stroke-linejoin": "round" }, c);
-  svg("path", { d: "M1320 404V452L930 742H872L1230 474Z", stroke: "none" }, casts);
-
+  const c = $("#court"), casts = c.querySelectorAll(".cast g");
   const share = cities.map(t => t.breaks_in_garbage), lo = Math.min(...share), hi = Math.max(...share);
-  const tip = $("#court-tip"), people = svg("g", {}, c);
+  const tip = $("#court-tip"), people = c.querySelectorAll("[data-player]");
   cities.forEach((t, i) => {
-    const s = SPOTS[i], len = 190 + 270 * (t.breaks_in_garbage - lo) / (hi - lo);
-    const g = svg("g", { transform: `translate(${s.x} ${s.y + 14}) rotate(143) scale(${len / 100} 2.3)` }, casts);
-    svg("path", { d: "M0 -4L46 -2M2 8L46 3", "stroke-width": 7, fill: "none" }, g);
-    svg("path", { d: "M46 0H76", "stroke-width": 15, fill: "none" }, g);
-    svg("path", { d: i % 2 ? "M75 -6L61 -17L47 -14M75 6L69 19L84 24" : "M75 -6L68 -20L82 -23M75 6L60 17L48 13", "stroke-width": 4.5, fill: "none" }, g);
-    svg("ellipse", { cx: 87, cy: 0, rx: 6.5, ry: 6.5, stroke: "none" }, g);
-
-    const label = `${t.city}, ${t.team}: ${pct(t.breaks_in_garbage)} of breaks aired in garbage time`;
-    const a = svg("a", { href: `#team-${t.team}`, "aria-label": label }, people);
-    svg("circle", { class: "ring", cx: s.x, cy: s.y, r: 46, fill: "transparent", stroke: "transparent", "stroke-width": 4 }, a);
-    const b = svg("g", { class: "body" }, a), p = svg("g", { transform: `translate(${s.x} ${s.y}) rotate(${s.turn})`, "stroke-linecap": "round", "stroke-linejoin": "round", fill: "none" }, b);
-    svg("path", { d: "M-6 12L-14 34M8 12L16 30", stroke: s.skin, "stroke-width": 10 }, p);
-    svg("path", { d: "M-15 36L-19 41M17 32L23 36", stroke: "#fff", "stroke-width": 9 }, p);
-    svg("path", { d: "M-7 9L-10 20M8 9L11 19", stroke: s.kit === "#fff" ? "#1d3f66" : "#c8322b", "stroke-width": 15 }, p);
-    svg("path", { d: i % 2 ? "M-20 0L-36 14L-30 30M20 -2L38 -14L46 -30" : "M-20 -2L-38 -10L-48 6M20 0L36 14L28 30", stroke: s.skin, "stroke-width": 9 }, p);
-    svg("rect", { x: -25, y: -11, width: 50, height: 25, rx: 12, fill: s.kit }, p);
-    svg("circle", { cx: 0, cy: -9, r: 13, fill: s.skin }, p);
-    svg("circle", { cx: 0, cy: -5, r: 14, fill: "#17294f" }, p);
+    // Stretch the drawn shadow along the light, which falls down and to the left.
+    const k = .78 + .44 * (t.breaks_in_garbage - lo) / (hi - lo) - 1, [x, y] = [-.785, .619], cast = casts[i];
+    cast.setAttribute("transform", `${cast.getAttribute("transform")} matrix(${1 + k * x * x} ${k * x * y} ${k * x * y} ${1 + k * y * y} 0 0)`);
+    const a = people[i];
+    a.setAttribute("href", `#team-${t.team}`);
+    a.setAttribute("aria-label", `${t.city}, ${t.team}: ${pct(t.breaks_in_garbage)} of breaks aired in garbage time`);
 
     const show = () => {
       tip.replaceChildren(el("b", pct(t.breaks_in_garbage)), `of ${t.team} breaks aired in garbage time. ${t.city}, ${(t.homes / 1e6).toFixed(1)}M homes.`);
       tip.hidden = false;
-      const r = a.querySelector(".ring").getBoundingClientRect(), box = c.getBoundingClientRect();
+      const r = a.querySelector(".ring").getBoundingClientRect(), box = c.parentElement.getBoundingClientRect();
       const right = r.right - box.left + 8, fits = right + tip.offsetWidth < box.width - 12;
       tip.style.left = Math.max(fits ? right : r.left - box.left - tip.offsetWidth - 8, 12) + "px";
       tip.style.top = Math.max(r.top - box.top - 20, 76) + "px";
@@ -86,24 +62,9 @@ function drawCourt(all) {
     for (const e of ["pointerleave", "blur"]) a.addEventListener(e, () => { tip.hidden = true; });
   });
 
-  const h = svg("g", { fill: "none" }, c); // hoop, drawn last so it sits above the shadows
-  svg("path", { d: "M1262 354H1320M1262 262L1320 300M1262 448L1320 408", stroke: "#dbe7f0", "stroke-width": 6 }, h);
-  svg("path", { d: "M1264 354H1320", stroke: "#b9c8d4", "stroke-width": 20 }, h);
-  svg("path", { d: "M1232 206L1264 192V514L1232 500Z", fill: "#eef5fa", stroke: "#1d2c4d", "stroke-width": 5, "stroke-linejoin": "round" }, h);
-  svg("path", { d: "M1232 304H1244V404H1232", stroke: "#1d2c4d", "stroke-width": 4 }, h);
-  svg("path", { d: "M1206 332H1232V376H1206", fill: "#e8502a" }, h);
-  for (let k = 0; k < 12; k++) {
-    const t = k * Math.PI / 6;
-    svg("path", { d: `M${1180 + 40 * Math.cos(t)} ${354 + 40 * Math.sin(t)}L${1180 + 20 * Math.cos(t + .3)} ${354 + 20 * Math.sin(t + .3)}`, stroke: "#fff", "stroke-width": 3 }, h);
-  }
-  svg("circle", { cx: 1180, cy: 354, r: 20, stroke: "#fff", "stroke-width": 3 }, h);
-  svg("circle", { cx: 1180, cy: 354, r: 45, stroke: "#e8502a", "stroke-width": 9 }, h);
-  svg("circle", { cx: 1170, cy: 400, r: 21, fill: "#e8502a", stroke: "#9c2f17", "stroke-width": 2 }, h);
-  svg("path", { d: "M1149 400H1191M1170 379V421M1155 386Q1168 400 1155 414M1185 386Q1172 400 1185 414", stroke: "#9c2f17", "stroke-width": 2 }, h);
-
   const least = cities[share.indexOf(lo)], most = cities[share.indexOf(hi)];
-  $("#key-low").textContent = `${pct(lo, 1)} of ${least.name} breaks aired in garbage time`;
-  $("#key-high").textContent = `${pct(hi, 1)} for the ${most.name}`;
+  $("#key-low").textContent = `${least.name.split(" ").at(-1)} ${pct(lo, 1)}`;
+  $("#key-high").textContent = `${most.name.split(" ").at(-1)} ${pct(hi, 1)}`;
 }
 
 // ---- Charts ----
@@ -166,11 +127,11 @@ function drawGame(g) {
   for (let i = 0; i < mins.length; i++) if (g.garbage[i]) {
     let j = i;
     while (g.garbage[j + 1]) j++;
-    svg("rect", { x: f.X(i), y: PAD.t, width: Math.max(f.X(j) - f.X(i), 3), height: f.height - PAD.t - PAD.b, fill: "#bcdcf1" }, f.s);
+    svg("rect", { x: f.X(i), y: PAD.t, width: Math.max(f.X(j) - f.X(i), 3), height: f.height - PAD.t - PAD.b, class: "band" }, f.s);
     i = j;
   }
-  svg("path", { d: path(mins, g.p, f.X, f.Y), fill: "none", stroke: "#1b5e9b", "stroke-width": 2.5, "stroke-linejoin": "round" }, f.s);
-  for (const k of g.plays) svg("circle", { cx: f.X(k.minute), cy: f.Y(g.p[k.minute]), r: 6, fill: "#f6c026", stroke: "#12355b", "stroke-width": 1.5 }, f.s);
+  svg("path", { d: path(mins, g.p, f.X, f.Y), class: "line-b" }, f.s);
+  for (const k of g.plays) svg("circle", { cx: f.X(k.minute), cy: f.Y(g.p[k.minute]), r: 6, class: "play" }, f.s);
   $("#reel").replaceChildren(...g.plays.map(k => {
     const li = el("li"), pts = Math.round(Math.abs(k.shift) * 100);
     li.append(el("b", k.player), `, ${k.team}, ${k.when}. Moved the odds by ${pts} ${pts === 1 ? "point" : "points"}.`);
@@ -183,9 +144,9 @@ function drawGame(g) {
   const yTicks = []; for (let v = y[0]; v <= y[1] + 1e-9; v += .1) yTicks.push(+v.toFixed(1));
   const p = frame($("#bp"), { height: 240, x, y, xTicks, yTicks, xFmt: v => `${v} min`, yFmt: v => v.toFixed(1), zero: 1 });
   for (const b of g.breaks) {
-    svg("path", { d: `M${p.X(b.minute)} ${p.Y(b.audience)}V${p.Y(b.price)}`, stroke: "#9fbcd4", "stroke-width": 2 }, p.s);
-    svg("rect", { x: p.X(b.minute) - 5, y: p.Y(b.audience) - 5, width: 10, height: 10, fill: "#1b5e9b", stroke: "#f4faff", "stroke-width": 2 }, p.s);
-    svg("circle", { cx: p.X(b.minute), cy: p.Y(b.price), r: 6, fill: "#e8502a", stroke: "#f4faff", "stroke-width": 2 }, p.s);
+    svg("path", { d: `M${p.X(b.minute)} ${p.Y(b.audience)}V${p.Y(b.price)}`, class: "link" }, p.s);
+    svg("rect", { x: p.X(b.minute) - 5, y: p.Y(b.audience) - 5, width: 10, height: 10, class: "dot-b" }, p.s);
+    svg("circle", { cx: p.X(b.minute), cy: p.Y(b.price), r: 6, class: "dot-a" }, p.s);
   }
   hover($("#bp"), p, g.breaks.map(b => b.minute), i => [[g.breaks[i].price.toFixed(2), "price"], [g.breaks[i].audience.toFixed(2), "audience"], [g.breaks[i].kind, `at ${g.breaks[i].minute} min`]]);
   const body = $("#break-table tbody");
@@ -199,8 +160,8 @@ function drawSweep(sweep) {
   const yTicks = Array.from({ length: y[1] - y[0] + 1 }, (_, i) => (y[0] + i) / 100);
   const f = frame($("#sweep"), { height: 300, x: [0, 1.5], y: y.map(v => v / 100), xTicks: [0, .5, 1, 1.5], yTicks,
     xFmt: v => v === 0 ? "None" : v === 1 ? "Same" : `${v}x`, yFmt: v => signed(v, 0), zero: 0 });
-  for (const [d, color] of [[half, "#1b5e9b"], [full, "#e8502a"]]) {
-    svg("path", { d: path(xs, d.map(v => v.over_rate_card), f.X, f.Y), fill: "none", stroke: color, "stroke-width": 2.5 }, f.s);
+  for (const [d, name] of [[half, "line-b"], [full, "line-a"]]) {
+    svg("path", { d: path(xs, d.map(v => v.over_rate_card), f.X, f.Y), class: name }, f.s);
     const last = d.at(-1).over_rate_card;
     svg("text", { x: f.X(1.5) + 8, y: f.Y(last) + 4 }, f.s).textContent = signed(last);
   }
@@ -498,10 +459,10 @@ function analyst(docs, engine) {
 // ---- Start ----
 (async () => {
   $(".menu").addEventListener("click", e => {
-    const open = $("#links").classList.toggle("open");
+    const open = $("#all").classList.toggle("open");
     e.currentTarget.setAttribute("aria-expanded", open);
   });
-  $("#links").addEventListener("click", () => { $("#links").classList.remove("open"); $(".menu").setAttribute("aria-expanded", false); });
+  $("#all").addEventListener("click", () => { $("#all").classList.remove("open"); $(".menu").setAttribute("aria-expanded", false); });
   try {
     const [summary, teams, markets, replays, players, upcoming, rights, docs, engine] = await Promise.all(["summary", "teams", "markets", "replays", "players", "upcoming", "rights", "docs", "engine"].map(load));
     $("#quote").addEventListener("submit", e => e.preventDefault());
