@@ -9,27 +9,13 @@ import sys
 import numpy as np
 import pandas as pd
 
-from bnb import attention, corpus, data, markets, pricing, streaming, wiki, winprob, wnba
+from bnb import attention, corpus, data, markets, pricing, streaming, wiki, winprob, wnba, zones
 
 TITLES = wiki.ROOT / "data/raw/titles.json"
 ARTIFACTS = wiki.ROOT / "web/artifacts"  # everything the public page may read
 MODELS = wiki.ROOT / "models"
 AS_OF = "20261231"  # last day of daily pageviews
-BASE_CPM = 30.0      # dollars per thousand impressions for the average break. Assumption, not data.
-VIEWING_SHARE = 0.02  # share of a city's TV homes watching the average break. Assumption, not data.
-# Illustrative buyers for the allocation demo.
-CAMPAIGNS = [
-    {"name": "National auto", "cities": list(data.CITIES), "budget": 60_000, "value_cpm": 38, "per_game": 4},
-    {"name": "Streaming launch", "cities": list(data.CITIES), "budget": 45_000, "value_cpm": 44, "per_game": 3},
-    {"name": "Insurance", "cities": list(data.CITIES), "budget": 50_000, "value_cpm": 35, "per_game": 4},
-    {"name": "Quick service food", "cities": list(data.CITIES), "budget": 40_000, "value_cpm": 41, "per_game": 5},
-    {"name": "West coast grocer", "cities": ["Los Angeles", "Phoenix"], "budget": 25_000, "value_cpm": 46, "per_game": 5},
-    {"name": "LA film studio", "cities": ["Los Angeles"], "budget": 30_000, "value_cpm": 55, "per_game": 4},
-    {"name": "Chicago hospital group", "cities": ["Chicago"], "budget": 12_000, "value_cpm": 48, "per_game": 5},
-    {"name": "Texas energy", "cities": ["Houston"], "budget": 10_000, "value_cpm": 50, "per_game": 6},
-    {"name": "Philadelphia bank", "cities": ["Philadelphia"], "budget": 12_000, "value_cpm": 47, "per_game": 5},
-    {"name": "Desert resorts", "cities": ["Phoenix"], "budget": 8_000, "value_cpm": 52, "per_game": 5},
-]
+BASE_CPM = 30.0  # dollars per thousand impressions for the average break. Assumption, not data.
 
 
 def article_titles(games, points):
@@ -54,6 +40,8 @@ def night_sample(games):
 
 
 def fetch():
+    zones.download()
+    print("census, survey and accounts files ready", flush=True)
     data.download()
     print("games and play-by-play ready", flush=True)
     games = data.load_games()
@@ -66,39 +54,14 @@ def fetch():
     print("cached", wiki.fetch_hours(hours, wanted), "of", len(hours), "hours")
 
 
-def allocation_nights(b, n=15):
-    """Runs the allocator on random held-out nights with at least three focal-city games."""
-    b = b[b.season == data.TEST]
-    # Each game is sold in the home city, or the visitors' city when only they are focal.
-    b = b.assign(city=b.home.map(data.TEAM_CITY).fillna(b.away.map(data.TEAM_CITY))).dropna(subset=["city"])
-    per_night = b.groupby("game_date").game_id.nunique()
-    nights = per_night[per_night >= 3].index
-    rows, demo = [], None
-    for night in pd.Series(nights).sample(n, random_state=7):
-        s = b[b.game_date == night].sort_values(["wall", "game_id"]).reset_index(drop=True)
-        homes = s.city.map(lambda c: data.CITIES[c]["tv_homes"])
-        s["impressions"] = homes * VIEWING_SHARE * np.exp(s.forecast) / 1000
-        s["cpm"] = BASE_CPM
-        best, fcfs, value, cost = pricing.allocate(s, CAMPAIGNS)
-        rows.append({"night": str(night.date()), "games": int(s.game_id.nunique()), "breaks": len(s),
-                     "optimised": float((best * value).sum()), "first_come": float((fcfs * value).sum())})
-        if demo is None:
-            by_city = {c["name"]: {k: int(best[i][(s.city == k).to_numpy()].sum()) for k in data.CITIES}
-                       for i, c in enumerate(CAMPAIGNS)}
-            demo = {"night": rows[0]["night"], "spots": by_city,
-                    "spend": {c["name"]: float((best[i] * cost).sum()) for i, c in enumerate(CAMPAIGNS)}}
-    gain = [r["optimised"] / r["first_come"] - 1 for r in rows]
-    return {"nights": rows, "mean_gain": float(np.mean(gain)), "min_gain": min(gain), "max_gain": max(gain), "demo": demo}
-
-
 def pick_replays(b, games):
-    """Per focal team in the held-out season: its two biggest swings, two flattest games and two at random."""
+    """Per US team in the held-out season: its biggest swing, its flattest game and one at random."""
     s = b[b.season == data.TEST].groupby("game_id").actual.mean()
     g = games.set_index("game_id").loc[s.index].assign(level=s)
     ids = []
     for team in data.TEAM_CITY:
         t = g[(g.home == team) | (g.away == team)].sort_values("level")
-        ids += list(t.index[-2:]) + list(t.index[:2]) + list(t.sample(2, random_state=7).index)
+        ids += [t.index[-1], t.index[0], t.sample(1, random_state=7).index[0]]
     return list(dict.fromkeys(ids))
 
 
@@ -184,7 +147,6 @@ def train():
     unit = pricing.best_price([1.0], 10, 0.5)
     b["forecast"] = forecasts[10].predict(b[pricing.FORECAST_COLS])
     out["guarantee"] = pricing.guarantee_split(b, games)
-    out["allocation"] = allocation_nights(b)
     print("pricing", flush=True)
 
     pages = titles["teams"]
@@ -196,12 +158,15 @@ def train():
     _, out["load"] = streaming.fit_load(streaming.nights(games[games.played], views, pages))
     season = streaming.rights_rows(games, views, pages)
     buyer, out["rights"] = streaming.fit_rights(season)
-    focal = points[points.game_id.isin(games[games.season >= 2021].game_id) & points.team.isin(data.TEAM_CITY)]
-    n = focal.groupby("player").size()
+    ours = points[points.game_id.isin(games[games.season >= data.TEST].game_id) & points.team.isin(data.TEAM_CITY)]
+    n = ours.groupby("player").size()
     regulars = [p for p in n[n >= 20].index if p in titles["players"]]
     player_daily = wiki.fetch_daily([titles["players"][p] for p in regulars], "20190901", AS_OF)
     latest, out["momentum"] = markets.player_momentum(games, points, player_daily, titles["players"])
     print("markets", flush=True)
+
+    zone, out["zones"] = zones.build(games.groupby("home").home_name.last()[list(data.TEAM_CITY)].to_dict())
+    print("ad plan for", len(zone["markets"]), "TV markets", flush=True)
 
     probe = X.iloc[0][streaming.LIVE_COLS]
     write("engine", {
@@ -219,22 +184,24 @@ def train():
     players = [{"player": r.player, "team": r.team, "city": data.TEAM_CITY[r.team], "ppg": round(r.ppg, 1),
                 "views_now": round(float(np.exp(r.d14))), "views_next": round(float(np.exp(r.predicted))),
                 "value_gap": round(float(np.exp(r.value_gap) - 1), 3), "as_of": str(r.game_date.date())}
-               for r in latest.sort_values("value_gap", ascending=False).itertuples()]
-    cards, shows = city_cards(m, b, demand, games), replays(m, b, games, plays)
+               for r in latest.nlargest(60, "value_gap").itertuples()]
+    homes = {t: z["homes"] for z in zone["markets"] if z["local"] for t in z["teams"]}
+    cards, shows = team_cards(m, b, demand, games, homes), replays(m, b, games, plays)
     soon, buy = upcoming(demand, games), rights_ahead(season, buyer, games)
     write("summary", out)
     write("players", players)
-    write("cities", cards)
+    write("teams", cards)
+    write("markets", zone)
     write("replays", shows)
     write("upcoming", soon)
     write("rights", buy)
     # Going through JSON gives the documents the same rounding and string keys as the page.
-    write("docs", corpus.build(json.loads((ARTIFACTS / "summary.json").read_text(encoding="utf-8")), cards, players[:40], soon, buy, shows))
+    write("docs", corpus.build(json.loads((ARTIFACTS / "summary.json").read_text(encoding="utf-8")), cards, zone, players, soon, buy, shows))
     print("done", flush=True)
 
 
-def city_cards(m, b, demand, games):
-    """What each focal team's inventory looked like in the held-out season."""
+def team_cards(m, b, demand, games, homes):
+    """What each US team's inventory looked like in the held-out season."""
     live, cards = m[m.live & (m.season == data.TEST)], []
     names = games.groupby("home").home_name.last()
     for team, city in data.TEAM_CITY.items():
@@ -242,7 +209,7 @@ def city_cards(m, b, demand, games):
         br = b[(b.season == data.TEST) & ((b.home == team) | (b.away == team))]
         t = demand[(demand.team == team) & (demand.season == data.TEST) & demand.lift.notna()].nlargest(3, "predicted")
         cards.append({
-            "team": team, "name": names[team], "city": city, "tv_homes": data.CITIES[city]["tv_homes"], "games": int(mine.game_id.nunique()),
+            "team": team, "name": names[team], "city": city, "homes": homes[team], "games": int(mine.game_id.nunique()),
             "garbage_share": round(float(mine.garbage.mean()), 4), "breaks_in_garbage": round(float(br.garbage.mean()), 4),
             "audience": round(float(np.exp(br.actual).mean()), 4),
             "premium": [{"date": str(r.date.date()), "opponent": r.opponent, "home": bool(r.home),
@@ -251,8 +218,8 @@ def city_cards(m, b, demand, games):
     return cards
 
 
-def upcoming(demand, games, days=14):
-    """The five cities' next two weeks, priced on what is known today."""
+def upcoming(demand, games, days=7):
+    """Every US team's next week, priced on what is known today."""
     names, info = games.groupby("home").home_name.last(), games.set_index("game_id")
     d = demand[demand.game_id.isin(games.game_id[~games.played])]
     d = d[d.date <= d.date.min() + pd.Timedelta(days=days)].sort_values(["date", "city", "team"])

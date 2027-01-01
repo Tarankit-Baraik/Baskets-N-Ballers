@@ -4,7 +4,7 @@
 
 **Who uses it.** The ad-sales desk of a regional sports streamer that carries NBA games in Los Angeles, Chicago, Houston, Phoenix and Philadelphia (the five largest US cities after New York).
 
-> Sections 1 to 8 describe version 1 as it was planned and built, including the cricket check that has since been removed. Section 9 describes what is live now. Where they differ, section 9 is right.
+> Sections 1 to 8 describe version 1 as it was planned and built, including the cricket check that has since been removed. Section 9 describes version 2, and section 10 what is live now. Where they differ, the later section is right.
 
 ## 1. What the data can and cannot support
 
@@ -154,3 +154,37 @@ The attention effect is checked on only five nights of 2025-26 (40 games). Eight
 - **Churn and subscriber models.** No public data has subscribers. Inventing some would prove nothing.
 - **A vector database.** The knowledge base has under 200 short documents and fits in the page.
 - **A server that holds a shared Gemini key.** It would need accounts, rate limits and abuse handling to stay free.
+
+## 10. Version 3: the whole country, and which ads to show where
+
+The five cities became all 209 TV markets that can be built from the 2016 county lists, and the 29 NBA teams that play in the USA.
+
+### Decisions
+
+| Decision | Choice | Why |
+|---|---|---|
+| Zone | TV market, built from whole counties | Ads are bought by TV market, and every census file has counties |
+| Spending by market | Regression on household interviews, poststratified to census homes by age and income, totals fixed to state accounts | No public file has spending by county. Each part is published, and the parts can be checked against sales |
+| Value of an ad view | Spending per home on that category, against the national average | Advertisers pay one national price per view, so a view is worth more where homes spend more |
+| National ad mix | Spending times the industry's advertising share of sales (IRS) | The only public measure of who buys ads |
+| Goals | Profit: what homes spend. New customers: spending by homes that bought nothing the quarter before. Keeping customers: spending by homes that buy nothing the quarter after | The interviews follow the same homes, so both can be measured |
+| Plan | Linear programme with fixed national volumes, full slots, and half to double the usual share | With fixed volumes the gain comes from placement alone, not from buying more ads |
+| Subscribers | Census survey on cable, smart TVs and internet | It replaces a churn model, which would need private data |
+
+### What was removed
+
+The ten sample campaigns, the 2% viewing share and the Nielsen home counts. The campaigns and the share were invented, and census counts replace the last.
+
+### Mistakes caught while building
+
+- **The survey alone does not place ads well.** It promised 2.3% and delivered 0.3% on real sales. Matching it to state accounts fixed that, and the README says where the gain comes from.
+- **The county lists contain spelling errors and counties filed under the wrong state.** They are corrected in `geo.py`. Connecticut replaced its counties in 2022 and needs its own rule.
+
+### Left out on purpose
+
+- **Betting ads.** A plan that finds where people are most likely to start gambling should not be built by default.
+- **Prescription drugs.** The survey only sees what patients pay themselves, which says little about the market.
+
+### Limits
+
+Spending reached is not sales caused. The plan uses no data on individuals, and no race or religion. Age and income are used for areas only, never to pick a household.

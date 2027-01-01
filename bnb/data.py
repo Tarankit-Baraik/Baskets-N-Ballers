@@ -1,4 +1,4 @@
-"""NBA and WNBA games with play-by-play: city config, Elo, minute-level panel, ad breaks."""
+"""NBA and WNBA games with play-by-play: teams, Elo, minute-level panel, ad breaks."""
 import re
 from concurrent.futures import ThreadPoolExecutor
 
@@ -19,15 +19,14 @@ PBP_COLS = ["source_game_id", "period.number", "clock.displayValue", "wallclock"
 STREAMERS = re.compile(r"Prime Video|Peacock")
 LINEAR = re.compile(r"ABC|NBC(?!SN)|ESPN|TNT|TBS")
 
-# The five largest US cities after New York. TV homes: Nielsen 2022-23 local market estimates (ustvdb.com).
-CITIES = {
-    "Los Angeles": {"teams": ["LAL", "LAC"], "tv_homes": 5_838_090},
-    "Chicago": {"teams": ["CHI"], "tv_homes": 3_624_820},
-    "Philadelphia": {"teams": ["PHI"], "tv_homes": 3_108_960},
-    "Houston": {"teams": ["HOU"], "tv_homes": 2_666_330},
-    "Phoenix": {"teams": ["PHX"], "tv_homes": 2_138_870},
-}
-TEAM_CITY = {t: c for c, v in CITIES.items() for t in v["teams"]}
+# Every NBA team in the USA. Toronto plays in Canada, outside the US ad market.
+TEAM_CITY = {
+    "ATL": "Atlanta", "BKN": "New York", "BOS": "Boston", "CHA": "Charlotte", "CHI": "Chicago", "CLE": "Cleveland", "DAL": "Dallas", "DEN": "Denver",
+    "DET": "Detroit", "GS": "San Francisco", "HOU": "Houston", "IND": "Indianapolis", "LAC": "Los Angeles", "LAL": "Los Angeles", "MEM": "Memphis",
+    "MIA": "Miami", "MIL": "Milwaukee", "MIN": "Minneapolis", "NO": "New Orleans", "NY": "New York", "OKC": "Oklahoma City", "ORL": "Orlando",
+    "PHI": "Philadelphia", "PHX": "Phoenix", "POR": "Portland", "SA": "San Antonio", "SAC": "Sacramento", "UTAH": "Salt Lake City", "WSH": "Washington"}
+# The hourly pageviews were drawn for nights when these teams played. Changing the list changes the sample.
+NIGHT_TEAMS = ["LAL", "LAC", "CHI", "PHI", "HOU", "PHX"]
 
 
 def label(season):
@@ -169,12 +168,12 @@ def player_points(events, games):
 
 
 def sample_nights(games, seasons, n, seed=7):
-    """Random game nights with at least two focal-city teams playing. Chosen on schedule, never on result.
+    """Random game nights with at least two of NIGHT_TEAMS playing. Chosen on schedule, never on result.
 
     In the order drawn, so the first k nights are themselves a random sample.
     """
     g = games[games.season.isin(seasons) & games.played]
-    focal = g.home.isin(TEAM_CITY).astype(int) + g.away.isin(TEAM_CITY).astype(int)
+    focal = g.home.isin(NIGHT_TEAMS).astype(int) + g.away.isin(NIGHT_TEAMS).astype(int)
     nights = focal.groupby(g.game_date).sum()
     nights = nights[nights >= 2].index
     return list(pd.Series(nights).sample(n, random_state=seed))

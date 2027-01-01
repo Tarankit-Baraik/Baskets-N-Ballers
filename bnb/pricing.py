@@ -1,4 +1,4 @@
-"""Break pricing, guarantee split and cross-city allocation.
+"""Break pricing and guarantee split.
 
 No public data holds ad bids, so buyers are modelled and the assumptions are swept:
 - buyers per break are Poisson(`buyers`), each wants one spot
@@ -8,7 +8,6 @@ Audience is an index where 1.0 is the average break of the training season. Pric
 import numpy as np
 import pandas as pd
 import xgboost as xgb
-from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.stats import norm, poisson
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import r2_score
@@ -137,48 +136,3 @@ def guarantee_split(b, games, price=1.0, spot=0.8, make_good=1.5):
         out[name] = {"income_per_game": float(income.mean()), "guaranteed_share": float(g.mean() / got.mean()),
                      "short_games": float((g > got).mean())}
     return {"quantile": level, "plans": out}
-
-
-# --- which campaign goes where ---------------------------------------------------------------------
-
-def allocate(slots, campaigns):
-    """Integer programme: maximise buyer value subject to break capacity, budgets, cities and per-game caps.
-
-    slots: game_id, city, impressions (thousands), cpm. campaigns: name, cities, budget, value_cpm, per_game.
-    Returns the spots matrix (campaigns x slots) and the first-come-first-served matrix.
-    """
-    nc, ns = len(campaigns), len(slots)
-    cost = (slots.impressions * slots.cpm).to_numpy()
-    imp = slots.impressions.to_numpy()
-    ok = np.array([[c in camp["cities"] for c in slots.city] for camp in campaigns])
-    value = np.array([camp["value_cpm"] for camp in campaigns])[:, None] * imp[None, :]
-    games = pd.factorize(slots.game_id)[0]
-    rows, cap = [], []
-    for s in range(ns):
-        r = np.zeros((nc, ns)); r[:, s] = 1
-        rows.append(r.ravel()); cap.append(SPOTS)
-    for c, camp in enumerate(campaigns):
-        r = np.zeros((nc, ns)); r[c] = cost
-        rows.append(r.ravel()); cap.append(camp["budget"])
-        for g in range(games.max() + 1):
-            r = np.zeros((nc, ns)); r[c, games == g] = 1
-            rows.append(r.ravel()); cap.append(camp["per_game"])
-    # One spot per campaign and break: nobody wants to follow their own ad.
-    res = milp(-value.ravel(), constraints=LinearConstraint(np.array(rows), -np.inf, cap),
-               integrality=np.ones(nc * ns), bounds=Bounds(0, ok.ravel().astype(float)),
-               options={"time_limit": 20, "mip_rel_gap": 0.005})
-    if res.x is None:
-        raise RuntimeError(f"allocation failed: {res.message}")
-    best = res.x.round().reshape(nc, ns)
-
-    fcfs = np.zeros((nc, ns))
-    left, room = [c["budget"] for c in campaigns], np.full(ns, SPOTS)
-    for c, camp in enumerate(campaigns):
-        used = np.zeros(games.max() + 1)
-        for s in range(ns):
-            if ok[c, s] and room[s] and used[games[s]] < camp["per_game"] and left[c] >= cost[s]:
-                fcfs[c, s] = 1
-                room[s] -= 1
-                used[games[s]] += 1
-                left[c] -= cost[s]
-    return best, fcfs, value, cost

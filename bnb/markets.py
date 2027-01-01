@@ -81,7 +81,7 @@ def excitement_elasticity(d, m):
 
 
 def city_demand(d):
-    """Attention lift predicted before tip-off: fitted on all 30 teams to 2024-25, tested on the five cities."""
+    """Attention lift predicted before tip-off: fitted on all 30 teams to 2024-25, tested on the US teams."""
     cols = ["opp_pull", "opp_elo", "own_elo", "even", "home", "playoffs", "weekend", "opener", "holiday", "rest",
             "buzz", "opp_buzz"]
     d = d.assign(city=d.team.map(TEAM_CITY))
@@ -103,7 +103,7 @@ def city_demand(d):
 
 
 def player_momentum(games, points, daily, player_pages, horizon=14):
-    """Forecast each focal-team player's average daily views for the next two weeks, after every game."""
+    """Forecast each US team player's average daily views for the next two weeks, after every game."""
     v = _wide(daily, daily.date.min(), daily.date.max())
     p = points.merge(games[["game_id", "game_date", "season"]], on="game_id")
     p = p[p.team.isin(TEAM_CITY) & p.player.map(player_pages).isin(v.columns)].sort_values(["player", "game_date"])

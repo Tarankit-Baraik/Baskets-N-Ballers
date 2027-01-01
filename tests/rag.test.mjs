@@ -11,7 +11,7 @@ const index = makeIndex(docs), KEY = "test-key-not-a-real-one";
 const GOLD = [
   ["does a close finish keep people watching", "excitement"], ["how early can you predict a blowout", "garbage-alarm"],
   ["is dynamic CPM better than a rate card", "dynamic-price"], ["when would dynamic pricing lose money", "pricing-risk"],
-  ["how much audience should we promise upfront", "guarantee"], ["how do you split campaigns across cities and budgets", "allocation"],
+  ["how much audience should we promise upfront", "guarantee"], ["which ads make the most profit in each market", "ad-plan"],
   ["which matchups can I charge a premium for", "matchups"], ["which player should our brand sponsor", "sponsorship"],
   ["will the game overrun into the next programme", "end-time"], ["warn the ad server before a timeout", "break-timing"],
   ["how far ahead does SSAI know about a commercial break", "break-timing"], ["pick which live game to show like redzone", "switcher"],
@@ -19,7 +19,10 @@ const GOLD = [
   ["which games should a streaming service buy", "rights"], ["do Prime Video games get less attention than TV", "streaming-vs-tv"],
   ["does this work for the WNBA", "wnba"], ["did you try a neural network", "deep-learning"], ["are the models drifting this season", "drift"],
   ["what data did you use", "data"], ["what are the assumptions behind the revenue", "limits"], ["how was it tested", "method"],
-  ["how many TV homes does Houston have", "team-hou"], ["Philadelphia 76ers garbage time", "team-phi"], ["compare the five city markets", "markets"], ["which city has the most blowouts", "garbage-by-city"],
+  ["how many homes are in the Houston Rockets market", "team-hou"], ["Philadelphia 76ers garbage time", "team-phi"], ["what are the biggest TV markets", "markets"], ["which city has the most blowouts", "garbage-by-team"],
+  ["which ads should run in Denver to win new customers", "market-denver-co"], ["what ads to show in Boise", "market-boise-id"], ["ads for Miami", "market-miami-ft-lauderdale-fl"],
+  ["how do I win new customers and keep the old ones", "new-and-lost-customers"], ["was the ad plan checked against real sales", "ad-plan-check"],
+  ["where do people still have cable", "cable-homes"],
   ["best remaining games worth buying this season", "rights-next"],
 ];
 

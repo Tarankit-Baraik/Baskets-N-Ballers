@@ -62,6 +62,8 @@ tr:target td { background: #dff0fb; }
 /* Controls */
 .controls { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 1.25rem 0 2rem; }
 label { font-weight: 600; }
+.controls label { max-width: 100%; }
+.controls select { max-width: calc(100% - .4rem); }
 select { margin-left: .4rem; padding: .45rem .6rem; border: 2px solid var(--shadow); border-radius: 4px; background: #fff; color: inherit; font: inherit; max-width: 100%; }
 input[type=range] { display: block; width: 100%; margin-top: .4rem; accent-color: var(--hoop); }
 output { float: right; font-variant-numeric: tabular-nums; }
@@ -85,6 +87,25 @@ figcaption { margin-bottom: .5rem; font-weight: 600; }
 .navy { background: var(--shadow); }
 .yellow { background: var(--jersey); border-radius: 50%; }
 summary { cursor: pointer; font-weight: 600; }
+
+/* Market map */
+.zones { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 2.5rem; align-items: start; }
+#map path { stroke: var(--paper); stroke-width: .8; cursor: pointer; }
+#map path:hover { stroke: var(--ink); stroke-width: 1.6; }
+#map .ring { fill: none; stroke: var(--hoop); stroke-width: 3; pointer-events: none; }
+.s0 { fill: #84b8de; background: #84b8de; }
+.s1 { fill: #5f9ccb; background: #5f9ccb; }
+.s2 { fill: #3f7fb3; background: #3f7fb3; }
+.s3 { fill: #235f96; background: #235f96; }
+.s4 { fill: #0d3a63; background: #0d3a63; }
+#map-key { flex-wrap: wrap; gap: .4rem 1rem; }
+#map-key > span { display: flex; align-items: center; gap: .5rem; }
+.plan h3 { margin: 0 0 .25rem; }
+.plan h4 { margin: 1.25rem 0 .35rem; font-size: 1rem; font-weight: 700; }
+.plan p { margin: 0; }
+.plan .small { margin-top: 1rem; color: var(--ink-soft); font-size: .95rem; }
+.plan ul { margin: 0; padding: 0; list-style: none; }
+.plan li { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
 
 /* Price desk */
 .desk { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5rem; margin-top: 1.75rem; }
@@ -133,7 +154,7 @@ details ul { max-width: 65ch; padding-left: 1.2rem; }
   .menu span { width: 26px; height: 2px; background: #fff; }
   .links { display: none; position: absolute; top: 4.5rem; right: 1.25rem; flex-direction: column; gap: .9rem; margin: 0; padding: 1.25rem 1.5rem; border-radius: 4px; background: var(--shadow); text-shadow: none; }
   .links.open { display: flex; }
-  .desk { grid-template-columns: 1fr; gap: 2rem; }
+  .desk, .zones { grid-template-columns: 1fr; gap: 2rem; }
   .foot { flex-direction: column; align-items: start; gap: .4rem; }
   #proof, #proof tbody { display: block; min-width: 0; }
   #proof thead { display: none; }

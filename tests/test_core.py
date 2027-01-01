@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bnb import attention, data, pricing, streaming, wiki, winprob
+from bnb import attention, data, geo, pricing, spending, streaming, wiki, winprob, zones
 
 
 # --- data ------------------------------------------------------------------------------------------
@@ -161,18 +161,46 @@ def test_nothing_beats_the_oracle_and_a_wrong_belief_costs_money():
     assert pricing.simulate(_breaks(), _Perfect(), truth=0.0, belief=1.0)["dynamic"]["uplift"] < 0
 
 
-def test_allocation_respects_every_limit():
-    slots = pd.DataFrame({"game_id": ["a"] * 6 + ["b"] * 6, "city": ["Chicago"] * 6 + ["Houston"] * 6,
-                          "impressions": np.linspace(20, 60, 12), "cpm": 30.0})
-    camps = [{"name": str(i), "cities": ["Chicago", "Houston"] if i else ["Houston"], "budget": 4000 + 500 * i,
-              "value_cpm": 40 + i, "per_game": 3} for i in range(8)]
-    best, fcfs, value, cost = pricing.allocate(slots, camps)
-    for x in (best, fcfs):
-        assert x.sum(axis=0).max() <= pricing.SPOTS
-        assert all((x[i] * cost).sum() <= c["budget"] + 1e-6 for i, c in enumerate(camps))
-        assert max(x[:, :6].sum(axis=1).max(), x[:, 6:].sum(axis=1).max()) <= 3
-        assert x[0, :6].sum() == 0  # campaign 0 bought Houston only
-    assert (best * value).sum() >= (fcfs * value).sum()
+# --- which ads to show where -----------------------------------------------------------------------
+
+def test_ad_plan_keeps_every_promise_and_beats_one_mix():
+    rng = np.random.default_rng(1)
+    share, weight = np.array([0.5, 0.3, 0.2]), np.full(6, 1 / 6)
+    value = rng.uniform(0.5, 1.5, (3, 6))
+    mix = zones.plan(value, share, weight)
+    assert mix.sum(axis=0) == pytest.approx(np.ones(6))  # every slot is filled
+    assert mix @ weight == pytest.approx(share)  # every advertiser gets the views it bought
+    assert (mix >= zones.LESS * share[:, None] - 1e-9).all() and (mix <= zones.MORE * share[:, None] + 1e-9).all()
+    assert zones.gain(value, mix, share, weight) > 0
+    assert zones.gain(np.ones((3, 6)), mix, share, weight) == pytest.approx(0)  # equal markets leave nothing to gain
+
+
+def test_new_and_lost_customers_are_read_from_the_next_quarter():
+    h = pd.DataFrame({"home": [1, 1, 1, 2], "wave": [1, 2, 3, 1], "quarter": [8060, 8061, 8062, 8060], "age": 1, "rank": 0.5, "region": 1, "weight": 1.0,
+                      "Alcohol": [0.0, 50.0, 0.0, 70.0]})
+    t = spending.targets(h, "Alcohol")
+    assert t["profit"].y.tolist() == [0, 50, 0, 70]
+    assert t["acquisition"].y.tolist() == [50, 0]  # home 1 starts in its second quarter
+    assert t["retention"].y.tolist() == [0, 50]  # and stops in its third. Home 2 was seen once, so it says nothing
+
+
+def test_market_names_are_readable():
+    assert geo._title("WASHINGTON, DC (HAGERSTOWN, MD)") == "Washington, DC"
+    assert geo._title("WICHITA-HUTCHINSON PLUS, KS") == "Wichita-Hutchinson, KS"
+    assert geo._key("St. Louis County") == geo._key("Saint Louis")
+
+
+def test_published_ad_plan_covers_the_country():
+    z = json.loads((wiki.ROOT / "web/artifacts/markets.json").read_text(encoding="utf-8"))
+    weight = np.array([m["weight"] for m in z["markets"]])
+    assert len(z["markets"]) == 209 and sum(m["homes"] for m in z["markets"]) == 129_227_496  # all homes in the 50 states and DC
+    assert weight.sum() == pytest.approx(1, abs=1e-3)
+    assert sorted({t for m in z["markets"] if m["local"] for t in m["teams"]}) == sorted(data.TEAM_CITY)
+    for g in z["goals"].values():
+        mix, share = np.array(g["mix"]), np.array(g["share"])
+        assert mix.sum(axis=1) == pytest.approx(np.ones(209), abs=2e-3)
+        assert weight @ mix == pytest.approx(share, abs=2e-3)
+    assert all(m["path"].startswith("M") and set(m["path"]) <= set("MLZ0123456789.,-") for m in z["markets"])
 
 
 # --- streaming -------------------------------------------------------------------------------------

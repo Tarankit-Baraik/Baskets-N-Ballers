@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Baskets &amp; Ballers</title>
-<meta name="description" content="Machine learning for live basketball streaming: ad prices, break timing, game choice, capacity and rights, with an analyst you can question.">
+<meta name="description" content="Machine learning for live basketball streaming: ad prices, the right ads for every US market, break timing, game choice, capacity and rights, with an analyst you can question.">
 <link rel="preload" href="fonts/urbanist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -17,6 +17,7 @@
       <a href="#home">Home</a>
       <a href="#desk">Live desk</a>
       <a href="#ask">Ask</a>
+      <a href="#markets">Markets</a>
       <a href="#replays">Replays</a>
       <a href="#upcoming">Upcoming</a>
       <a href="#players">Players</a>
@@ -86,6 +87,27 @@
     <div id="answer" aria-live="polite"></div>
   </section>
 
+  <section id="markets">
+    <h2>Which ads to show where</h2>
+    <p class="lead" id="markets-lead"></p>
+    <div class="controls">
+      <label>Goal <select id="goal"><option value="profit">Most profit now</option><option value="acquisition">Win new customers</option><option value="retention">Keep customers</option></select></label>
+      <label>Colour the map by <select id="shade"></select></label>
+      <label>Market <select id="pick-market"></select></label>
+    </div>
+    <div class="zones">
+      <figure>
+        <figcaption id="map-title"></figcaption>
+        <div class="chart" id="map"></div>
+        <p class="legend" id="map-key"></p>
+      </figure>
+      <div class="plan" id="plan" aria-live="polite"></div>
+    </div>
+    <details><summary>Show every ad category in this market</summary><div class="scroll"><table id="mix-table">
+      <thead><tr><th>Ads for</th><th class="num">A home spends per year</th><th class="num" id="mix-index"></th><th class="num">Share of slots, same everywhere</th><th class="num">Share of slots, this plan</th></tr></thead><tbody></tbody>
+    </table></div></details>
+  </section>
+
   <section id="replays">
     <h2>Replay a game</h2>
     <div class="controls">
@@ -112,6 +134,7 @@
   <section id="upcoming">
     <h2>Games to price up next</h2>
     <p class="lead" id="upcoming-lead"></p>
+    <div class="controls"><label>City <select id="pick-upcoming"><option value="">Whole country</option></select></label></div>
     <div class="scroll"><table id="upcoming-table">
       <thead><tr><th>Game</th><th>Market</th><th class="num">Attention forecast</th><th class="num">Home win chance</th><th>Shown on</th></tr></thead><tbody></tbody>
     </table></div>
@@ -127,13 +150,13 @@
     </table></div>
   </section>
 
-  <section id="cities">
-    <h2>What each market had to sell</h2>
-    <p class="lead">2025-26 season, the five largest US cities after New York. Garbage time means one team is at least 97% likely to win.</p>
-    <div class="scroll"><table id="city-table">
-      <thead><tr><th>Team</th><th class="num">TV homes</th><th>Breaks aired in garbage time</th><th>Best matchups to sell at a premium</th></tr></thead>
+  <section id="teams">
+    <h2>What each team had to sell</h2>
+    <p class="lead">All 29 US teams in the 2025-26 season. Garbage time means one side is at least 97% likely to win, so ads sold at a full price reach fewer people.</p>
+    <details id="team-list"><summary>Show all 29 teams</summary><div class="scroll"><table id="team-table">
+      <thead><tr><th>Team</th><th class="num">Homes in its market</th><th>Breaks aired in garbage time</th><th>Best matchup to sell at a premium</th></tr></thead>
       <tbody></tbody>
-    </table></div>
+    </table></div></details>
   </section>
 
   <section id="players">
@@ -160,7 +183,7 @@
       <div class="chart" id="sweep"></div>
       <p class="legend"><span class="sw orange"></span>Priced at full strength<span class="sw navy"></span>Priced at half strength</p>
     </figure>
-    <p class="credit">Play-by-play and schedules: ESPN through <a href="https://github.com/sportsdataverse/sportsdataverse-data" rel="noopener noreferrer">SportsDataverse</a> (their compilation is CC BY 4.0). Attention: <a href="https://dumps.wikimedia.org/other/pageviews/readme.html" rel="noopener noreferrer">Wikimedia pageviews</a>. TV homes: <a href="https://ustvdb.com/seasons/2022-23/markets/" rel="noopener noreferrer">Nielsen estimates, 2022-23</a>. Not affiliated with the NBA, ESPN or any streaming service. <a href="https://github.com/Tarankit-Baraik/Baskets-N-Ballers" rel="noopener noreferrer">Code and method</a>.</p>
+    <p class="credit">Play-by-play and schedules: ESPN through <a href="https://github.com/sportsdataverse/sportsdataverse-data" rel="noopener noreferrer">SportsDataverse</a> (their compilation is CC BY 4.0). Attention: <a href="https://dumps.wikimedia.org/other/pageviews/readme.html" rel="noopener noreferrer">Wikimedia pageviews</a>. Homes, age, income and internet: <a href="https://www.census.gov/programs-surveys/acs" rel="noopener noreferrer">American Community Survey 2020-24</a>. Spending: <a href="https://data.nber.org/ces/" rel="noopener noreferrer">Consumer Expenditure Survey</a> files kept by NBER, matched to <a href="https://www.bea.gov/data/consumer-spending/state" rel="noopener noreferrer">state accounts</a> from the Bureau of Economic Analysis. Cable and streaming: <a href="https://www.census.gov/programs-surveys/cps.html" rel="noopener noreferrer">Current Population Survey</a>. Ad budgets: <a href="https://www.irs.gov/statistics/soi-tax-stats-corporation-income-tax-returns-complete-report-publication-16" rel="noopener noreferrer">IRS corporation returns 2023</a>. Sales check: <a href="https://www.census.gov/programs-surveys/economic-census.html" rel="noopener noreferrer">2022 Economic Census</a>. Interest in the NBA: Google Trends, collected by <a href="https://github.com/fivethirtyeight/data/tree/master/nfl-fandom" rel="noopener noreferrer">FiveThirtyEight</a> (CC BY 4.0). Market borders: <a href="https://gist.github.com/soodoku/f0f92abcf48218993d28db61a7377e5f" rel="noopener noreferrer">2016 county lists</a> drawn on <a href="https://github.com/topojson/us-atlas" rel="noopener noreferrer">us-atlas</a>. Not affiliated with or endorsed by the NBA, ESPN, Nielsen, any government agency or any streaming service. <a href="https://github.com/Tarankit-Baraik/Baskets-N-Ballers" rel="noopener noreferrer">Code and method</a>.</p>
   </section>
 </main>
 <script type="module" src="app.js"></script>
