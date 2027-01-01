@@ -31,7 +31,7 @@ HOUR_FX = DIFF[:, 1:]
 
 def game_inputs(m):
     """Array games x steps x COLS of game state on the fixed UTC window. Games outside the window are dropped."""
-    opens = m.game_date.dt.tz_localize("UTC") + pd.Timedelta(hours=22)
+    opens = m.game_date.dt.tz_localize("UTC") + pd.Timedelta(22, "h")
     at = (m.utc - opens).dt.total_seconds() / 60
     inside = at.groupby(m.game_id).agg(["min", "max"])
     keep = inside[(inside["min"] >= 60) & (inside["max"] < HOURS * 60)].index  # needs a full pre-game hour
@@ -60,7 +60,7 @@ def game_views(m, titles, points):
     scorers = points.groupby("game_id").player.apply(set)
     ids, rows = [], []
     for g in m.drop_duplicates("game_id").itertuples():
-        ts = pd.date_range(g.game_date + pd.Timedelta(hours=22), periods=HOURS, freq="h", tz="UTC")
+        ts = pd.date_range(g.game_date + pd.Timedelta(22, "h"), periods=HOURS, freq="h", tz="UTC")
         if not ts.isin(table.index).all():
             continue
         teams = titles["teams"][g.home], titles["teams"][g.away]

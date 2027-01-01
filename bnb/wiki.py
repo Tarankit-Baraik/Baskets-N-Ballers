@@ -69,7 +69,7 @@ def fetch_hour(ts, titles):
     if out.exists():
         return True
     want = {t.encode() for t in titles}
-    end = ts + pd.Timedelta(hours=1)
+    end = ts + pd.Timedelta(1, "h")
     for attempt in range(4):
         url = f"{MIRRORS[attempt % 2]}/{end:%Y/%Y-%m/pageviews-%Y%m%d-%H}0000.gz"
         try:

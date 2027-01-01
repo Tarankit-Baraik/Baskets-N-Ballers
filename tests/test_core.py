@@ -235,7 +235,7 @@ def test_live_features_count_breaks_without_looking_ahead():
 def test_rights_package_respects_its_caps_and_beats_greedy_noise():
     rng = np.random.default_rng(0)
     teams = list("ABCDEFGH")
-    g = pd.DataFrame([{"home": h, "away": a, "game_date": pd.Timestamp("2026-01-01") + pd.Timedelta(days=int(d))}
+    g = pd.DataFrame([{"home": h, "away": a, "game_date": pd.Timestamp("2026-01-01") + pd.Timedelta(int(d), "D")}
                       for d in range(20) for h, a in [rng.choice(teams, 2, replace=False)] * 1 for _ in range(3)])
     score = rng.random(len(g))
     pick = streaming.choose(g, score, 12, per_team=5)

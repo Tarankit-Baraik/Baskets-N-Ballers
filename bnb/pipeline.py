@@ -50,7 +50,7 @@ def fetch():
     seasons = [attention.season_page(p, s) for p in titles["teams"].values() for s in range(2021, data.NOW)]
     wanted = [*titles["teams"].values(), *seasons, *titles["players"].values()]
     # 22:00 to 06:59 UTC covers the hour before a 7 pm Eastern tip-off to the end of a 10:30 pm one.
-    hours = [night + pd.Timedelta(hours=h) for night in night_sample(games) for h in range(22, 31)]
+    hours = [night + pd.Timedelta(h, "h") for night in night_sample(games) for h in range(22, 31)]
     print("cached", wiki.fetch_hours(hours, wanted), "of", len(hours), "hours")
 
 
@@ -222,7 +222,7 @@ def upcoming(demand, games, days=7):
     """Every US team's next week, priced on what is known today."""
     names, info = games.groupby("home").home_name.last(), games.set_index("game_id")
     d = demand[demand.game_id.isin(games.game_id[~games.played])]
-    d = d[d.date <= d.date.min() + pd.Timedelta(days=days)].sort_values(["date", "city", "team"])
+    d = d[d.date <= d.date.min() + pd.Timedelta(days, "D")].sort_values(["date", "city", "team"])
     return [{"date": str(r.date.date()), "city": r.city, "team": r.team, "name": names[r.team], "opponent": r.opponent,
              "opponent_name": names[r.opponent], "home": bool(r.home), "predicted": round(float(np.exp(r.predicted) - 1), 3),
              "home_win": round(float(1 / (1 + 10 ** (-info.at[r.game_id, "elo_diff"] / 400))), 3), "network": info.at[r.game_id, "network"]}

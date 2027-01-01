@@ -24,7 +24,7 @@ def matchups(games, daily, team_pages):
     team's median day in the previous four weeks.
     """
     end = daily.date.max()
-    v = _wide(daily, daily.date.min(), end).reindex(pd.date_range(daily.date.min(), end + pd.Timedelta(days=1)))
+    v = _wide(daily, daily.date.min(), end).reindex(pd.date_range(daily.date.min(), end + pd.Timedelta(1, "D")))
     two, base = np.log(v.rolling(2).sum().shift(-1)), np.log(2 * v.rolling(28).median().shift(1))
     buzz = np.log(2 * v.rolling(3).mean().shift(1)) - base  # the three days before game day, never game day itself
     rows = []

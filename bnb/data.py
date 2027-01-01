@@ -112,7 +112,7 @@ def tidy_events(p, quarter=720):
         "team_id": p["team.id"].astype(str)})
     e.loc[e.scored & (e.value == 0) & e.text.str.contains("free throw"), "value"] = 1  # 2018-19 lists them as 0 points
     t = pd.to_datetime(p.wallclock, utc=True, format="ISO8601")
-    e["wall"] = (t - pd.Timestamp(0, tz="UTC")) // pd.Timedelta(minutes=1)
+    e["wall"] = (t - pd.Timestamp(0, tz="UTC")) // pd.Timedelta(1, "min")
     # A play without a time takes the one before it, or the first known one at the start of a game.
     e["wall"] = e.groupby("game_id").wall.cummax()
     e["wall"] = e.groupby("game_id").wall.ffill()
