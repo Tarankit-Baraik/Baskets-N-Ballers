@@ -1,11 +1,13 @@
 """Draw the court scene of every section into web/art. Run: python art/courts.py [name ...]
 
 Each scene is a real court measured in metres, seen from above or at an angle. Courts are drawn as
-vectors. Players come from figure.py as small pictures, their shadows as vectors.
+vectors. Players come from figure.py as small pictures, their shadows as vectors. No scene holds a ball:
+web/motion.js moves one ball through the whole site, and `spot` is where it lands on each court.
 """
 import base64
 import io
 import pathlib
+import re
 import sys
 from multiprocessing import Pool
 
@@ -110,25 +112,22 @@ class Scene:
     def player(self, x, y, **pose):
         self.queue.append((x, y, pose))
 
-    def ball(self, x, y, z=.12, r=.121, color="#e4622c", seam="#7c2a14", shadow=True):
-        if shadow:
-            self.cast([(x + r * np.cos(t), y + r * np.sin(t), z) for t in np.linspace(0, 6.3, 24)], .01)
-        cx, cy = self.at(x, y, z)
-        q = r * self.s
-        self.top.append(f'<g transform="translate({num(cx)} {num(cy)}) rotate(-24) scale({q:.2f})"><circle r="1" fill="{color}"/><path fill="#000" opacity=".16" d="M-.72 .7A1 1 0 0 0 .98-.2 1.15 1.15 0 0 1-.72 .7Z"/>'
-                        f'<path d="M-1 0H1M0-1V1M-.72-.7Q-.2 0-.72 .7M.72-.7Q.2 0 .72 .7" fill="none" stroke="{seam}" stroke-width=".09"/></g>')
+    def landing(self):
+        """Where the moving ball rests, its radius, and how far one metre of height moves the ball and its shadow on the page."""
+        (x, y), (ox, oy), up = self.at(*self.spot), self.at(0, 0), self.at(0, 0, 1)
+        sx, sy = self.at(*self.slide)
+        return " ".join(num(v) for v in (x, y, .2 * self.s, up[0] - ox, up[1] - oy, sx - ox, sy - oy))
 
-    def hoop(self, x, y, face=1, board="#fff", edge=NAVY, pole=NAVY, rim="#e4512b", net="#fff", reach=1.9, side=False, post=True):
-        """Basket over (x, y). face: +1 looks towards larger x."""
+    def hoop(self, x, y, face=1, board="#fff", edge=NAVY, pole=NAVY, rim="#e4512b", net="#fff", reach=1.9, glass=False):
+        """Basket over (x, y). face: +1 looks towards larger x. A glass board shows the rim when it is seen from behind."""
         b, zb, zt, w = x - face * .38, 2.9, 3.97, .92
         foot = b - face * reach
         t = .11 * self.s
         frame = []
-        if post:
-            for seg, r in (([(foot, y, 0), (foot, y, 3.0)], .09), ([(foot, y, 3.0), (b, y, 3.5)], .07)):
-                self.poly(seg, "none", pole, r * 2 * self.s, frame)
-                g = LineString([(a + z * self.slide[0], c + z * self.slide[1]) for a, c, z in seg])
-                self.casts.append(g.buffer(r))
+        for seg, r in (([(foot, y, 0), (foot, y, 3.0)], .09), ([(foot, y, 3.0), (b, y, 3.5)], .07)):
+            self.poly(seg, "none", pole, r * 2 * self.s, frame)
+            g = LineString([(a + z * self.slide[0], c + z * self.slide[1]) for a, c, z in seg])
+            self.casts.append(g.buffer(r))
         corners = [(b, y - w, zb), (b, y + w, zb), (b, y + w, zt), (b, y - w, zt)]
         back = [(a - face * .07, c, z) for a, c, z in corners]
         self.cast(corners + back)
@@ -138,8 +137,8 @@ class Scene:
         self.casts += [g(ring).buffer(.025), g([(b, y, 3.05), (x - face * .2, y, 3.05)]).buffer(.05)]
         self.casts += [g([ring[i], low[(i + 3) % 39]]).buffer(.008) for i in range(0, 39, 4)] + [g([ring[i], low[(i - 3) % 39]]).buffer(.008) for i in range(0, 39, 4)]
         hull = MultiPoint([self.at(*p) for p in corners + back]).convex_hull
-        faces = [f'<path fill="{edge}" stroke="{edge}" stroke-width="{num(.03 * self.s)}" stroke-linejoin="round" d="{d(hull)}"/>']
-        self.poly(corners, board, edge, .035 * self.s, faces)
+        faces = [f'<path fill="{"none" if glass else edge}" stroke="{edge}" stroke-width="{num(.03 * self.s)}" stroke-linejoin="round" d="{d(hull)}"/>']
+        self.poly(corners, board, edge, .035 * self.s, faces, 'fill-opacity=".45"' if glass else "")
         sq = [(b, y - .3, 3.08), (b, y + .3, 3.08), (b, y + .3, 3.53), (b, y - .3, 3.53), (b, y - .3, 3.08)]
         self.poly(sq, "none", edge, .04 * self.s, faces)
         nets = []
@@ -186,7 +185,7 @@ GUARD = dict(hips=.8, lean=(.2, 0), left=(.25, .5, .02), right=(.25, -.5, .02), 
 STAND = dict(hips=.95, lean=(.06, 0), left=(.08, .22, -.5), right=(.14, -.22, -.48), lfoot=(.04, .13, 0), rfoot=(-.04, -.13, 0))
 WAIT = dict(hips=.93, lean=(.1, 0), left=(.3, .16, -.2), right=(.3, -.16, -.2), lfoot=(.08, .17, 0), rfoot=(-.08, -.17, 0))
 CALL = dict(hips=.94, lean=(.08, .03), left=(.25, .3, .42), right=(.1, -.3, -.4), lfoot=(.2, .14, 0), rfoot=(-.15, -.14, 0))
-DRIBBLE = dict(hips=.88, lean=(.2, -.02), left=(.3, .3, -.2), right=(.34, -.3, -.34), lfoot=(.36, .12, 0), rfoot=(-.42, -.1, .1, 0, -.4), ball=(.42, -.34, -.62))
+DRIBBLE = dict(hips=.88, lean=(.2, -.02), left=(.3, .3, -.2), right=(.34, -.3, -.34), lfoot=(.36, .12, 0), rfoot=(-.42, -.1, .1, 0, -.4))
 SHOOT = dict(hips=1.12, lean=(.03, 0), left=(.3, .05, .42), right=(.4, -.06, .44), lfoot=(-.08, .12, .2, 0, -.5), rfoot=(.04, -.12, .24, 0, -.5), elbows=(.3, .5, -.6), nod=-.25)
 
 
@@ -200,7 +199,7 @@ def desk():
         s.line(*(LineString([(x, k * KEY), (x, k * (KEY + .32))]) for k in (1, -1)), width=.13)
     s.hoop(HOOP, 0, pole="#1e2150", edge="#1e2150", reach=2.2)
     s.player(6.9, .3, facing=180, skin="#2b2346", kit="#7fd6cf", shorts="#7fd6cf", trim="#e8603a", sock="#2b2346", shoe="#ee5f2e", **SHOOT)
-    s.ball(4.9, .15, 4.1, r=.17)
+    s.spot = 3.6, .9
     return s
 
 
@@ -214,7 +213,7 @@ def ask():
     s.paint(Point(FREE, 0).buffer(CIRCLE, 48).intersection(box(0, -9, FREE, 9)), "#f4b9c8")
     s.line(LineString([(40, -WIDTH / 2), (0, -WIDTH / 2), (0, WIDTH / 2), (40, WIDTH / 2)]), LineString(three_point().exterior.coords[1:-1]), key().exterior, arc(FREE, 0, CIRCLE), width=.1)
     s.hoop(HOOP, 0, board="#f4b9c8", edge="#2f8aa6", pole="#eda5b8", rim="#f6c6d2", reach=1.2)
-    s.ball(3.6, -.5, color="#f0a3b6", seam="#c9758c", r=.2, z=.2)
+    s.spot = 3.6, -.5
     for i in range(4):  # courtside seats
         y, x = 2.6 + i * 1.2, -1.9
         s.cast([(x - .3, y - .4, .5), (x + .35, y - .4, .5), (x + .35, y + .4, .5), (x - .3, y + .4, .5), (x - .45, y - .4, 1.3), (x - .45, y + .4, 1.3)])
@@ -244,6 +243,7 @@ def markets():
         s.line(LineString([(x, -12), (x, 12)]), color="#4e5254", width=.04)
     s.line(LineString([(-12, 4.2), (30, 4.2)]), LineString([(-12, -4.6), (30, -4.6)]), color="#4e5254", width=.04)
     full(s, "#2fa9b8", "#d3d6d3", "#2fa9b8", "#f0572f", lower="#d3d6d3", width=.08)
+    s.spot = 10.3, 2.4
     s.hoop(HOOP, 0, board="#f5b91f", edge="#3a3d3f", pole="#c9d3d6", reach=1.0)
     for x, y, f, pose, kw in [(5.1, .9, 190, RUN, dict(kit="#f7f4ee", shorts=NAVY, skin=1)), (8.6, 4.2, 200, GUARD, dict(kit="#f7f4ee", shorts="#33507c", skin=3)),
                               (9.4, -1.6, 160, CALL, dict(kit="#1c3358", shorts=NAVY, skin=2)), (7.6, -3.9, 120, RUN, dict(kit="#24508e", shorts="#24508e", skin=0)),
@@ -268,12 +268,12 @@ def replays():
     rng = np.random.default_rng(4)
     leaves = [Point(x, y).buffer(r, 6) for x, y, r in zip(rng.normal(16.5, 2.4, 150), rng.normal(1.5, 2.8, 150), rng.uniform(.12, .6, 150))]
     s.body.append(f'<path fill="#1a2440" opacity=".55" filter="url(#soft)" d="{d(s.flat(unary_union(leaves)))}"/>')
-    s.hoop(HOOP, 0, board="#e9e6dc", edge="#b2442c", pole="#1b2a4f", reach=1.6)
+    s.hoop(HOOP, 0, board="#e9e6dc", edge="#b2442c", pole="#1b2a4f", reach=1.6, glass=True)
     for x, y, f, pose, kw in [(4.4, 2.2, -60, CALL, dict(kit="#efe9dc", shorts="#39422c", skin=2)), (7.5, .6, 200, WAIT, dict(kit="#efe9dc", shorts=NAVY, skin=1)),
                               (8.6, 1.4, 190, RUN, dict(kit="#28407a", shorts="#c9a14a", skin=3)), (7.1, -.5, 175, GUARD, dict(kit="#23262e", shorts="#23262e", skin=1)),
                               (6.3, -1.7, 150, SHOOT, dict(kit="#20232c", shorts="#3b4152", skin=2))]:
         s.player(x, y, facing=f, **pose, **kw)
-    s.ball(5.0, -.9, 3.0)
+    s.spot = 4.9, -.4
     return s
 
 
@@ -285,9 +285,7 @@ def upcoming():
     s.paint(Point(LENGTH / 2, 0).buffer(.9, 48), "#eec650")
     s.paint(Point(LENGTH / 2, 0).buffer(.9, 48).intersection(box(0, -9, LENGTH / 2, 9)), "#3c6a94")
     s.line(HALFWAY, arc(LENGTH / 2, 0, 1.83), arc(LENGTH / 2, 0, .9), FLOOR.exterior, width=.075)
-    s.hoop(LENGTH - HOOP, 0, -1, board="#f3b81c", edge=NAVY, pole="#dfe3e6", reach=1.2)
-    for y in (3.6,):  # hoops out of frame still throw their shadows in
-        s.casts += [LineString([(10.2, -7.9), (10.2, -3.2)]).buffer(.07), Polygon([(9.1, -3.3), (11.2, -3.1), (11.6, -2.6), (9.5, -2.8)]), arc(10.9, -2.1, .25).buffer(.03)]
+    s.spot = 13.3, .55
     s.player(14.5, .1, facing=205, kit="#c5303a", shorts="#c5303a", skin=3, **DRIBBLE)
     return s
 
@@ -309,7 +307,7 @@ def rights():
         s.line(LineString(three_point(e).exterior.coords[1:-1]), key(e).exterior, color="#eee6d8", width=.08)
     s.line(arc(FREE, 0, CIRCLE, -90, 90), FLOOR.exterior, HALFWAY, arc(LENGTH / 2, 0, 1.83), color="#eee6d8", width=.08)
     s.hoop(HOOP, 0, pole="#eceff0", edge="#23323c", reach=1.0)
-    s.ball(11.3, -1.9, r=.2, z=.2)
+    s.spot = 6.7, 0
     return s
 
 
@@ -324,6 +322,7 @@ def teams():
     s.line(box(2.1, -5.4, LENGTH - 2.1, 5.4).exterior, color="#dcc98d", width=.05)
     s.line(FLOOR.exterior, HALFWAY, arc(LENGTH / 2, 0, 1.83), arc(LENGTH / 2, 0, .8), color="#f1ece2")
     s.body.append(f'<path fill="url(#tile)" d="M0 0H{W}V{H}H0Z"/>')
+    s.spot = 8.6, .25
     s.hoop(HOOP, 0, board="#f4f1ea", pole="#d9d4ca", reach=1.0)
     red, white = dict(kit="#c5332f", shorts="#8e1f22"), dict(kit="#f4f1ea", shorts="#4a4f86")
     for i, (x, y, f, pose) in enumerate([(2.5, 2.6, -20, GUARD), (3.3, 3.2, 200, WAIT), (2.7, .3, 180, GUARD), (2.3, -2.8, 150, STAND), (2.6, -3.7, 170, WAIT), (5.5, 3.9, 200, RUN),
@@ -341,8 +340,9 @@ def players():
            LineString(three_point().exterior.coords[1:-1]), width=.075)
     s.line(arc(FREE, 0, KEY, 90, 270), width=.075, extra='stroke-dasharray="34 26"')
     s.casts.append(Polygon([(16, 4.2), (16, -9), (9.2, 4.2)]))
+    s.spot = 8.8, .35
     s.hoop(HOOP, 0, board="#e7ecef", edge="#4a5560", pole="#4a5560", reach=1.0)
-    s.player(9.6, -.2, facing=180, kit="#7b1f35", shorts="#7b1f35", trim="#f4f1ea", skin=2, **{**DRIBBLE, "ball": (.45, -.42, -.55)}, **LIGHT)
+    s.player(9.6, -.2, facing=180, kit="#7b1f35", shorts="#7b1f35", trim="#f4f1ea", skin=2, **DRIBBLE, **LIGHT)
     return s
 
 
@@ -355,6 +355,8 @@ def evidence():
     s.paint(three_point().intersection(box(0, -20, FREE, 20)).union(key()), "#f0832c")
     s.paint(Point(FREE, 0).buffer(CIRCLE, 48), "#f0832c")
     s.line(FLOOR.exterior, LineString(three_point().exterior.coords[1:-1]), key().exterior, arc(FREE, 0, CIRCLE), width=.09)
+    s.spot = 3.6, -1
+    s.hoop(HOOP, 0, board="#f4f1ea", pole="#1a2a5c", reach=1.6, glass=True)
     for x, y, f, pose, kw in [(5.2, 1.3, -40, STAND, dict(kit="#1f8a56", shorts="#1f8a56", skin=0, build=1.25, trim="#f0c22c")), (6.7, .9, 190, WAIT, dict(kit="#3d63c4", shorts=NAVY, skin=2)),
                               (6.3, .1, 150, STAND, dict(kit="#e8d8cf", shorts="#2c8b94", skin=3, hair="bun")), (9.6, 1.6, 180, WAIT, dict(kit="#8e1f4a", shorts="#3a2149", skin=1)),
                               (8.3, -3.4, 90, STAND, dict(kit="#b32a4d", shorts="#27305f", skin=3, build=1.2))]:
@@ -378,7 +380,7 @@ def hero():
     s.dense = 2.8
     gold, white = dict(kit="#f7c32c", shorts="#cf3a2c"), dict(kit="#f8f5ef", shorts=NAVY)
     return s, [
-        (440, 196, dict(facing=12, hips=.86, lean=(.16, .02), look=-10, left=(.28, .42, -.02), right=(.42, -.3, -.05), lfoot=(.42, .3, 0), rfoot=(-.42, -.38, 0, -20), skin=2, **gold, **DARK)),
+        (492, 150, dict(facing=12, hips=.86, lean=(.16, .02), look=-10, left=(.28, .42, -.02), right=(.42, -.3, -.05), lfoot=(.42, .3, 0), rfoot=(-.42, -.38, 0, -20), skin=2, **gold, **DARK)),
         (580, 212, dict(facing=-25, hips=.84, lean=(.34, 0), left=(.45, .18, -.25), right=(.28, -.3, -.35), lfoot=(-.25, .38, 0), rfoot=(-.5, -.22, 0), skin=1, hair="bun", **white, **DARK)),
         (746, 396, dict(facing=150, hips=.95, lean=(.12, .05), left=(.1, .28, -.5), right=(.15, -.26, -.5), lfoot=(-.05, .12, 0), rfoot=(.12, -.12, 0), skin=3, **gold, **LIGHT)),
         (1016, 246, dict(facing=-60, hips=.93, lean=(.16, 0), left=(.5, .32, -.1), right=(.35, -.25, -.3), lfoot=(-.1, .16, 0), rfoot=(.05, -.16, 0), skin=3, **white, **DARK)),
@@ -402,8 +404,7 @@ def write_hero(pool):
            f'<g fill="none"><path d="M1262 260H1274L1320 302M1262 428H1276L1324 384" stroke="#fff" stroke-width="5"/><path d="M1260 355H1324" stroke="#d5dce8" stroke-width="18"/>'
            f'<path d="M1228 222 1262 194V508L1228 488Z" fill="#16324f" stroke="#16324f" stroke-width="5" stroke-linejoin="round"/><path d="M1230 226 1254 206V496L1230 482Z" fill="#eceff8"/>'
            f'<path d="M1230 306 1244 300V404H1230" stroke="#16324f" stroke-width="5"/><path d="M1216 342H1232V370H1216Z" fill="#e4512b"/><path d="M1216 356H1232" stroke="#b83a1b" stroke-width="2"/>'
-           f'<path d="{spokes}" stroke="#fff" stroke-width="3.5"/><circle cx="1184" cy="354" r="22" stroke="#fff" stroke-width="3.5"/><circle cx="1184" cy="354" r="38" stroke="#e4512b" stroke-width="6"/>'
-           f'<g transform="translate(1170 403) rotate(28)"><circle r="21" fill="#e4512b" stroke="#a5341a" stroke-width="2"/><path d="M-21 0H21M0-21V21M-15-15Q-5 0-15 15M15-15Q5 0 15 15" stroke="#a5341a" stroke-width="2"/></g></g>')
+           f'<path d="{spokes}" stroke="#fff" stroke-width="3.5"/><circle cx="1184" cy="354" r="22" stroke="#fff" stroke-width="3.5"/><circle cx="1184" cy="354" r="38" stroke="#e4512b" stroke-width="6"/></g>')
     page = OUT.parent / "index.html"
     html = page.read_text(encoding="utf-8")
     a, b = html.index("<!--court-->") + 12, html.index("<!--/court-->")
@@ -420,5 +421,9 @@ if __name__ == "__main__":
             if name == "hero":
                 write_hero(pool)
                 continue
-            (OUT / f"{name}.svg").write_text(SCENES[name]().svg(pool), encoding="utf-8", newline="\n")
+            scene, page = SCENES[name](), OUT.parent / "index.html"
+            (OUT / f"{name}.svg").write_text(scene.svg(pool), encoding="utf-8", newline="\n")
+            html, n = re.subn(rf'(src="art/{name}\.svg")( data-ball="[^"]*" data-shade="[^"]*")?', rf'\1 data-ball="{scene.landing()}" data-shade="{scene.shade[0]}"', page.read_text(encoding="utf-8"))
+            assert n == 1, name
+            page.write_text(html, encoding="utf-8", newline="\n")
             print(name, (OUT / f"{name}.svg").stat().st_size // 1024, "KB", flush=True)

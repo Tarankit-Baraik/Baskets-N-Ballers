@@ -48,7 +48,7 @@ class Figure:
 
     def __init__(self, facing=0, hips=.95, lean=(.12, 0), twist=0, look=0, nod=0, left=(.3, .25, -.3), right=(.3, -.25, -.3), lfoot=(0, .2, 0),
                  rfoot=(0, -.2, 0), elbows=(-.5, 1, -.6), kit="#f6c026", shorts="#c8322b", trim=None, skin=1, hair="short", sock=WHITE, shoe=WHITE, sole=None,
-                 ball=None, build=1.0):
+                 build=1.0):
         a = np.radians(facing)
         f, s, up = V(np.cos(a), np.sin(a), 0), V(-np.sin(a), np.cos(a), 0), V(0, 0, 1)
         self.at = lambda o, v: o + f * v[0] + s * v[1] + up * v[2]
@@ -79,15 +79,15 @@ class Figure:
         self.head = neck + unit(u + up * .6) * .17 + gaze * .025
         self.gaze, self.hip, self.chest, self.neck = gaze, hip, chest, neck
         self.axes, self.build = torch.stack([across, front, u]), build
-        self.hair, self.ball = hair, None if ball is None else self.at(mid, ball)
+        self.hair = hair
         sk = skin if isinstance(skin, str) else SKIN[skin]
-        self.colors = [sk, kit, shorts, HAIR, sock, shoe, sole or shoe, "#e4622c", trim or kit]
+        self.colors = [sk, kit, shorts, HAIR, sock, shoe, sole or shoe, trim or kit]
 
     def local(self, p, o):
         return (p - o) @ self.axes.T
 
     def parts(self, p):
-        """Distance to each material: skin, kit, shorts, hair, sock, shoe, sole, ball, trim."""
+        """Distance to each material: skin, kit, shorts, hair, sock, shoe, sole, trim."""
         far = torch.full((len(p),), 9.)
         squash = V(1, 1.55, 1)
         q = self.local(p, self.hip) * squash
@@ -139,8 +139,7 @@ class Figure:
         if self.hair == "band":
             w = (p - c) @ unit(V(0, 0, 1) - self.gaze * .2)
             trim = torch.minimum(trim, torch.maximum((p - c).norm(dim=1) - .116, (w - .035).abs() - .02))
-        ball = far if self.ball is None else (p - self.ball).norm(dim=1) - .121
-        return torch.stack([skin, kit, shorts, hair, sock, shoe, sole, ball, trim])
+        return torch.stack([skin, kit, shorts, hair, sock, shoe, sole, trim])
 
     def dist(self, p):
         return self.parts(p).amin(0)
@@ -169,11 +168,11 @@ class Figure:
 
     def top(self):
         """Highest point of the figure."""
-        return max(float(self.head[2]) + .2, *(float(a[2][2]) + .2 for a in self.arms), 0 if self.ball is None else float(self.ball[2]) + .13)
+        return max(float(self.head[2]) + .2, *(float(a[2][2]) + .2 for a in self.arms))
 
     def box(self, A, pad=.12):
         """Page rectangle that holds the whole figure."""
-        pts = [self.head, self.hip] + [j for a in self.arms for j in a] + [j for l in self.legs for j in l[:3]] + ([self.ball] if self.ball is not None else [])
+        pts = [self.head, self.hip] + [j for a in self.arms for j in a] + [j for l in self.legs for j in l[:3]]
         q = torch.stack(pts) @ torch.tensor(A, dtype=torch.float32).T
         return (q.amin(0) - pad - .14).tolist(), (q.amax(0) + pad + .14).tolist()
 
@@ -198,10 +197,6 @@ class Figure:
         m = parts.argmin(0)
         rgb = lambda c: torch.tensor([int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)])
         col = torch.stack([rgb(c) for c in self.colors])[m]
-        if self.ball is not None:
-            b = (q - self.ball) / .121
-            seam = (b[:, 0].abs() < .05) | (b[:, 2].abs() < .05) | (((b[:, 1].abs() - .95) ** 2 + b[:, 0] ** 2 - .42).abs() < .05)
-            col[(m == 7) & seam] = rgb("#7c2a14")
         step = lambda x, a, b: ((x - a) / (b - a)).clamp(0, 1)
         sky = (n[:, 2] * .5 + .5)
         tone = .5 + .16 * sky + .3 * step(k, .04, .14) + .1 * step(k, .5, .62)  # shade, light, highlight

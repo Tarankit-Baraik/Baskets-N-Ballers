@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { GROOVES, LOGO, grooves } from "../web/ball.js";
 import { GeminiError, ask, checkKey, makeIndex, retrieve, search, unchecked } from "../web/rag.js";
 
 const docs = JSON.parse(readFileSync(new URL("../web/artifacts/docs.json", import.meta.url)));
@@ -105,4 +106,12 @@ test("invented numbers are caught, rounded and listed ones are not", () => {
   const evidence = "Revenue rose 1.42% over 15,352 breaks in 2025-26.";
   assert.deepEqual(unchecked("It rose 1.4% [dynamic-price] over 15,352 breaks. Two ideas: 1. test 2. scale", evidence), []);
   assert.deepEqual(unchecked("It rose 37% and earned $4,000.", evidence), ["37", "4000"]);
+});
+
+test("the ball has the eight panels of a real basketball, and the favicon shows it", () => {
+  // The first two grooves are the circles z = 0 and y = 0, which cross twice. Count where the ovals cross them.
+  const crossings = (line, axis) => Array.from({ length: 360 }, (_, i) => Math.sign(line((i + .5) * Math.PI / 180)[axis])).filter((s, i, all) => s !== all.at(i - 1)).length;
+  const meets = 2 + GROOVES.slice(2).reduce((n, oval) => n + crossings(oval, 1) + crossings(oval, 2), 0);
+  assert.equal(meets + 2, 8); // Euler: four lines leave each crossing, so there are two more panels than crossings
+  for (const file of ["favicon.svg", "index.html"]) assert.ok(readFileSync(new URL(`../web/${file}`, import.meta.url), "utf8").includes(grooves(LOGO)), file);
 });
