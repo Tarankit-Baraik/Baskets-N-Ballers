@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bnb import attention, data, geo, pricing, spending, streaming, wiki, winprob, zones
+from bnb import attention, corpus, data, geo, pricing, spending, streaming, wiki, winprob, zones
 
 
 # --- data ------------------------------------------------------------------------------------------
@@ -302,6 +302,12 @@ def test_the_page_never_stores_a_key_or_builds_html_from_text():
         assert banned not in code, banned
     page = (wiki.ROOT / "web/index.html").read_text(encoding="utf-8")
     assert not re.search(r"<script(?![^>]*src=)|\son\w+=|\sstyle=|src=\"https?:", page)
+
+
+def test_the_analyst_reads_the_same_numbers_as_the_page():
+    read = {n: json.loads((wiki.ROOT / f"web/artifacts/{n}.json").read_text(encoding="utf-8")) for n in ("summary", "teams", "markets", "players", "upcoming", "rights", "replays", "docs")}
+    docs = read.pop("docs")
+    assert corpus.build(*read.values()) == docs
 
 
 def test_no_result_file_contains_a_secret():

@@ -5,7 +5,7 @@ import { GeminiError, MODELS, ask, checkKey, makeIndex, search } from "./rag.js"
 
 const $ = s => document.querySelector(s);
 const pct = (v, d = 0) => (v * 100).toFixed(d) + "%";
-const signed = (v, d = 1) => (v > 0 ? "+" : "") + pct(v, d);
+const signed = (v, d = 1) => { const t = pct(Math.abs(v), d); return (/[1-9]/.test(t) ? v > 0 ? "+" : "-" : "") + t; }; // a rounded zero has no sign
 const NS = "http://www.w3.org/2000/svg";
 
 function svg(tag, attrs = {}, parent) {
@@ -86,15 +86,15 @@ function drawCourt(all) {
 }
 
 // ---- Charts ----
-const PAD = { l: 44, r: 58, t: 12, b: 28 };
-function frame(host, { height, x, y, xTicks, yTicks, xFmt, yFmt, zero }) {
+const PAD = { l: 44, t: 12, b: 28 };
+function frame(host, { height, x, y, xTicks, yTicks, xFmt, yFmt, zero, right = 20 }) {
   host.replaceChildren();
   const W = host.clientWidth; // drawn at real size so labels stay readable on a phone
-  const s = svg("svg", { viewBox: `0 0 ${W} ${height}`, role: "img" }, host);
-  const X = v => PAD.l + (v - x[0]) / (x[1] - x[0]) * (W - PAD.l - PAD.r);
+  const s = svg("svg", { viewBox: `0 0 ${W} ${height}`, role: "img", "aria-label": host.closest("figure").querySelector("figcaption").textContent }, host);
+  const X = v => PAD.l + (v - x[0]) / (x[1] - x[0]) * (W - PAD.l - right);
   const Y = v => height - PAD.b - (v - y[0]) / (y[1] - y[0]) * (height - PAD.t - PAD.b);
   for (const v of yTicks) {
-    svg("path", { d: `M${PAD.l} ${Y(v)}H${W - PAD.r}`, class: v === zero ? "zero" : "grid" }, s);
+    svg("path", { d: `M${PAD.l} ${Y(v)}H${W - right}`, class: v === zero ? "zero" : "grid" }, s);
     svg("text", { x: PAD.l - 8, y: Y(v) + 4, "text-anchor": "end" }, s).textContent = yFmt(v);
   }
   for (const v of xTicks) svg("text", { x: X(v), y: height - 6, "text-anchor": "middle" }, s).textContent = xFmt(v);
@@ -106,6 +106,7 @@ const path = (xs, ys, X, Y) => xs.map((x, i) => `${i ? "L" : "M"}${X(x).toFixed(
 function hover(host, f, xs, rows) {
   const line = svg("path", { class: "cross", visibility: "hidden" }, f.s), tip = el("div", null, "tip");
   tip.hidden = true;
+  tip.setAttribute("role", "status");
   host.append(tip);
   let at = 0;
   const show = i => {
@@ -120,11 +121,12 @@ function hover(host, f, xs, rows) {
   };
   const hide = () => { tip.hidden = true; line.setAttribute("visibility", "hidden"); };
   f.s.setAttribute("tabindex", 0);
-  f.s.addEventListener("pointermove", e => {
+  for (const event of ["pointermove", "pointerdown"]) f.s.addEventListener(event, e => {
     const r = f.s.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * f.W;
     show(xs.reduce((b, v, i) => Math.abs(f.X(v) - px) < Math.abs(f.X(xs[b]) - px) ? i : b, 0));
   });
-  f.s.addEventListener("pointerleave", hide);
+  f.s.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") hide(); }); // a tap keeps its values on screen until the next one
+  f.s.addEventListener("pointercancel", hide);
   f.s.addEventListener("blur", hide);
   f.s.addEventListener("focus", () => show(at));
   f.s.addEventListener("keydown", e => {
@@ -184,7 +186,7 @@ function drawSweep(sweep) {
   const all = [...full, ...half].map(d => d.over_rate_card * 100), y = [Math.floor(Math.min(...all)), Math.ceil(Math.max(...all))];
   const yTicks = Array.from({ length: y[1] - y[0] + 1 }, (_, i) => (y[0] + i) / 100);
   const f = frame($("#sweep"), { height: 300, x: [0, 1.5], y: y.map(v => v / 100), xTicks: [0, .5, 1, 1.5], yTicks,
-    xFmt: v => v === 0 ? "No response" : v === 1 ? "As assumed" : `${v}x`, yFmt: v => signed(v, 0), zero: 0 });
+    xFmt: v => v === 0 ? "No response" : v === 1 ? "As assumed" : `${v}x`, yFmt: v => signed(v, 0), zero: 0, right: 58 }); // room for the labels at the line ends
   for (const [d, name] of [[half, "line-b"], [full, "line-a"]]) {
     svg("path", { d: path(xs, d.map(v => v.over_rate_card), f.X, f.Y), class: name }, f.s);
     const last = d.at(-1).over_rate_card;
@@ -594,7 +596,7 @@ function analyst(docs, engine) {
   addEventListener("pointerdown", e => { if (!e.target.closest(".menu, .all")) show(false); });
   addEventListener("keydown", e => { if (e.key === "Escape" && all.classList.contains("open")) { show(false); menu.focus(); } });
   const here = new IntersectionObserver(seen => {
-    for (const e of seen) if (e.isIntersecting) for (const a of all.children) a.toggleAttribute("aria-current", a.hash === `#${e.target.id}`);
+    for (const e of seen) if (e.isIntersecting) for (const a of all.children) a.hash === `#${e.target.id}` ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current");
   }, { rootMargin: "-50% 0px" });
   for (const page of document.querySelectorAll("#home, section")) here.observe(page);
   try {
@@ -626,7 +628,9 @@ function analyst(docs, engine) {
       timer = setTimeout(() => { drawGame(replays.find(g => g.id === game.value)); drawSweep(summary.pricing.sweep); drawCalibration(summary.win_prob.calibration); }, 150);
     });
   } catch (e) {
-    $("main").prepend(el("p", `The results could not be loaded: ${e.message}. Reload the page to try again.`, "error"));
+    const note = el("p", `The results could not be loaded: ${e.message}. Reload the page to try again.`, "error");
+    note.setAttribute("role", "alert");
+    document.body.append(note);
   }
   start();
 })();

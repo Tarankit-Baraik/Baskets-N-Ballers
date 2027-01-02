@@ -100,6 +100,9 @@ test("errors are explained and never repeat what Google sent", async () => {
     assert.ok(!e.message.includes(KEY));
   }
   assert.match((await bad(400, "API key not valid")).message, /rejected this key/);
+  const broken = error => checkKey(KEY, "m", { http: async () => { throw error; } }).then(() => assert.fail(), e => e);
+  assert.match((await broken(new TypeError("fetch failed"))).message, /could not be reached/);
+  assert.equal((await broken(new DOMException("stopped", "AbortError"))).name, "AbortError"); // the page tells this apart from a failure
 });
 
 test("invented numbers are caught, rounded and listed ones are not", () => {

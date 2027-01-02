@@ -19,9 +19,9 @@ function measure() {
   stops = courts.map(c => {
     const box = c.getBoundingClientRect(), top = box.top + scrollY, [w, h] = c.viewBox ? [1312, 738] : [1600, 800];
     const k = Math.max(box.width / w, box.height / h); // the art covers its box, so it may be cropped at the sides
-    const at = c.viewBox ? .5 : parseFloat(getComputedStyle(c).objectPosition) / 100;
+    const [atX, atY] = c.viewBox ? [.5, 0] : [parseFloat(getComputedStyle(c).objectPosition) / 100, .5]; // a short window crops the first court at the bottom, never at the links
     const [x, y, r, ...shift] = c.dataset.ball.split(" ").map(v => v * k), [ux, uy, sx, sy] = shift;
-    return { top, height: box.height, shade: c.dataset.shade, x: clamp(box.left + (box.width - w * k) * at + x, 24, wide - 24), y: top + (box.height - h * k) / 2 + y, r, ux, uy, sx, sy };
+    return { top, height: box.height, shade: c.dataset.shade, x: clamp(box.left + (box.width - w * k) * atX + x, 24, wide - 24), y: top + (box.height - h * k) * atY + y, r, ux, uy, sx, sy };
   });
 }
 

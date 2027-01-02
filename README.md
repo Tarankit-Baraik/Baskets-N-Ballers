@@ -113,6 +113,7 @@ Tests need Node 24 as well, because one of them checks that the browser engine a
 ```
 python -m pytest
 node --test tests/rag.test.mjs
+node --test tests/page.test.mjs
 ```
 
 To rebuild from raw data:
