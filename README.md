@@ -116,6 +116,13 @@ node --test tests/rag.test.mjs
 node --test tests/page.test.mjs
 ```
 
+`tests/test_training.py` trains every model on about 500 real games, which takes two minutes. It is skipped until the play-by-play is there:
+
+```
+pip install -r requirements-train.txt
+python -c "from bnb import data; data.download()"
+```
+
 To rebuild from raw data:
 
 ```
@@ -157,7 +164,7 @@ To publish the site, sign in to Vercel once and run `npx vercel@latest deploy --
 ## Data and credit
 
 - Play-by-play and schedules: ESPN, compiled by [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data). Their CC BY 4.0 licence covers the compilation; ESPN's own terms apply to the content. This repository holds derived results only, not the plays.
-- Attention: [Wikimedia pageviews](https://dumps.wikimedia.org/other/pageviews/readme.html) (CC0).
+- Attention: [Wikimedia pageviews](https://dumps.wikimedia.org/other/pageviews/readme.html) (CC0). `tests/pageviews.zip` holds a small part of them for the tests.
 - Homes by age and income, and internet: [American Community Survey 2020-24](https://www.census.gov/programs-surveys/acs).
 - Household spending: [Consumer Expenditure Survey 2014-16](https://data.nber.org/ces/), Bureau of Labor Statistics, files kept by NBER.
 - Spending by state in 2025: [Bureau of Economic Analysis](https://www.bea.gov/data/consumer-spending/state).
