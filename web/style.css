@@ -214,9 +214,9 @@ details li, .sources li { break-inside: avoid; }
 @media (min-width: 52.01rem) and (max-aspect-ratio: 3/2) { .hero { height: 57vw; } } /* a tall window would crop the court under the text */
 @media (max-width: 52rem) {
   .links { display: none; }
-  .claim { top: 5.9rem; right: 1.25rem; width: auto; translate: none; }
-  .claim h2 { font-size: min(2.1rem, 8.6vw); }
-  .claim p { max-width: none; margin-top: .5rem; }
+  .claim { top: max(4.4rem, 10.6svh + .5rem); right: 1.25rem; width: auto; translate: none; }
+  .claim h2 { font-size: min(2.1rem, 8.6vw, 4svh); }
+  .claim p { max-width: none; margin-top: .2rem; font-size: min(1.0625rem, 4.2vw, 2.2svh); line-height: 1.3; } /* two lines, between the court line and the first player */
   .pair { grid-template-columns: minmax(0, 1fr); gap: 3rem; }
   h3 { margin-top: 3rem; }
   .menu, .logo { top: 1rem; }
