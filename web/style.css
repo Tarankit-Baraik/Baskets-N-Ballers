@@ -14,8 +14,8 @@
 #players { --floor: #9a382d; --ink: #fff; --soft: #fbdcd3; }
 #evidence { --floor: #4d359f; --ink: #fff; --soft: #ddd5fa; }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; overflow-x: clip; background: var(--navy); font: 500 1.0625rem/1.5 Urbanist, "Century Gothic", Futura, sans-serif; }
+html { overflow-x: clip; scroll-behavior: smooth; }
+body { position: relative; margin: 0; overflow-x: clip; /* the ball must never widen the page */ background: var(--navy); font: 500 1.0625rem/1.5 Urbanist, "Century Gothic", Futura, sans-serif; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--ink, #fff); outline-offset: 3px; border-radius: 4px; }
 
